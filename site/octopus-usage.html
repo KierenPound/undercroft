@@ -759,6 +759,17 @@ input::placeholder { color: var(--muted); opacity: .7; }
     return merged;
   }
 
+  /** Write an object of global (non-profile) values into the form fields. */
+  function applyGlobalSettings(obj) {
+    if (!obj || typeof obj !== 'object') return;
+    for (const [key, id] of Object.entries(FIELDS)) {
+      if (PROFILE_FIELD_MAP[key]) continue;   // profile fields are set elsewhere
+      if (obj[key] === undefined || obj[key] === null) continue;
+      const el = $(id);
+      if (el) el.value = obj[key];
+    }
+  }
+
   /* ----- profiles --------------------------------------------------------- */
 
   /** Read the whole profiles store: { profiles, activeMpan }. */
@@ -1963,7 +1974,12 @@ input::placeholder { color: var(--muted); opacity: .7; }
       if (!includeKey) copy.apiKey = '';
       profiles[mpan] = copy;
     }
-    const payload = { profiles, activeMpan: data.activeMpan };
+    // Global (non-profile) settings: Zappi credentials, manual rates, date
+    // range and the fallback EV threshold. These live in one shared store and
+    // are what makes a fresh device (e.g. a phone) usable straight away.
+    const settings = readGlobalSettings();
+    if (!includeKey) settings.zappiKey = '';
+    const payload = { profiles, activeMpan: data.activeMpan, settings };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -1974,7 +1990,7 @@ input::placeholder { color: var(--muted); opacity: .7; }
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
     const n = Object.keys(profiles).length;
-    log(`Exported ${n} profile(s) to octopus-dashboard-profiles.json (API key${includeKey ? ' included' : ' omitted'}).`, 'ok');
+    log(`Exported ${n} profile(s) + global settings to octopus-dashboard-profiles.json (API key${includeKey ? ' included' : ' omitted'}).`, 'ok');
   }
 
   /**
@@ -2014,6 +2030,11 @@ input::placeholder { color: var(--muted); opacity: .7; }
       saveProfiles(data);
 
       applyProfileToForm(data.profiles[data.activeMpan]);
+      // Restore global settings (Zappi credentials, manual rates, date range,
+      // fallback EV threshold) so a fresh device needs no manual re-entry.
+      if (payload.settings && typeof payload.settings === 'object') {
+        applyGlobalSettings(payload.settings);
+      }
       saveGlobalSettings();
       refreshProfileSelect(data.activeMpan);
       log(`Imported ${merged} profile(s). Active: ${data.profiles[data.activeMpan].label || data.activeMpan}.`, 'ok');
