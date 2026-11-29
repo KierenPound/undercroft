@@ -381,12 +381,12 @@ input::placeholder { color: var(--muted); opacity: .7; }
         <label class="field">
           <span class="label">Min Hanchu Battery Slot Threshold</span>
           <input id="f_minBattery" type="number" step="0.01" min="0">
-          <span class="hint">kWh per 30-min slot. The Hanchu charger typically draws ~1.5–1.8 kWh per slot, whereas a dishwasher or trickle load stays under 1.0. Default 1.20.</span>
+          <span class="hint">kWh per 30-min slot. Off-peak draw above the base load and above this threshold is the Hanchu battery; below it stays Home Low. The Hanchu charger draws ~3.5 kWh/slot, a dishwasher ~1.5. Default 2.0.</span>
         </label>
         <label class="field">
           <span class="label">Fallback Off-Peak EV Threshold</span>
           <input id="f_fallbackEV" type="number" step="0.1" min="0">
-          <span class="hint">kWh per 30-min slot, used only on dates with no Zappi data. Default 2.5.</span>
+          <span class="hint">Only used on dates <strong>before</strong> the Hanchu battery was installed with no Zappi data. Post-battery, EV comes only from myenergi. Default 2.5.</span>
         </label>
         <label class="field">
           <span class="label">Hanchu Battery Active From Date</span>
@@ -569,7 +569,7 @@ input::placeholder { color: var(--muted); opacity: .7; }
     apiKey: '', accountNumber: '', importMpan: '', importSerial: '', exportMpan: '', exportSerial: '',
     tariffCode: '',
     offPeakStart: '23:30', offPeakEnd: '05:30',
-    baseLoad: 0.25, minBattery: 1.20, fallbackEV: 2.5,
+    baseLoad: 0.25, minBattery: 2.0, fallbackEV: 2.5,
     batteryActiveFrom: '2026-11-27',
     manualDayRate: '', manualNightRate: '',
     zappiHub: '', zappiKey: '', zappiProxy: '',
@@ -748,8 +748,10 @@ input::placeholder { color: var(--muted); opacity: .7; }
     catch (e) { stored = {}; }
 
     const merged = Object.assign({}, DEFAULT_SETTINGS, stored);
-    if (!merged.endDate)   merged.endDate = todayUK();
-    if (!merged.startDate) merged.startDate = addDays(merged.endDate, -13);
+    // Default to a 7-day window ending two days ago (the Octopus REST API
+    // lags the app by up to 48h, so today-2 is usually the freshest complete day).
+    if (!merged.endDate)   merged.endDate = addDays(todayUK(), -2);
+    if (!merged.startDate) merged.startDate = addDays(merged.endDate, -6);
 
     for (const [key, id] of Object.entries(FIELDS)) {
       if (PROFILE_FIELD_MAP[key]) continue;   // profile fields are set elsewhere
@@ -1543,6 +1545,11 @@ input::placeholder { color: var(--muted); opacity: .7; }
     const activeFrom = String(s.batteryActiveFrom || '').trim();
     const batteryInstalled = (ukDate) => !activeFrom || ukDate >= activeFrom;
 
+    // Only show data for dates within the requested range (inclusive).
+    // The API's overnight off-peak window can spill into the day after endDate;
+    // we drop those intervals so the chart never shows a partial "next day" bar.
+    const endDate = String(s.endDate || '').trim();
+
     // Unit rate for an interval: off-peak → night rate, peak → standard rate.
     // Manual overrides take priority; otherwise the API schedule is used,
     // falling back to the other rate type if the preferred one isn't available.
@@ -1580,6 +1587,7 @@ input::placeholder { color: var(--muted); opacity: .7; }
       if (!iso || !Number.isFinite(kwh)) continue;
 
       const uk = ukParts(iso);
+      if (endDate && uk.date > endDate) continue;   // stay within the range
       const r  = record(iso, uk);
 
       // Always register the interval (even zero-import) so the day still
@@ -1604,47 +1612,39 @@ input::placeholder { color: var(--muted); opacity: .7; }
       // Off-peak rate applies to home low, EV and battery.
       r.offPeakRate = rate;
 
-      /* Off-peak ------------------------------------------------------------
-         Pre-battery dates have a different rule: no Hanchu battery at all, and
-         anything above the base load is EV when it's a meaningful draw (over
-         1.0 kWh, i.e. a real Zappi session incl. partial ramp slots), else it
-         stays in Home Low.                                                        */
-      if (!batteryInstalled(uk.date)) {
-        const preHomeLow = Math.min(kwh, baseLoad);
-        const above      = kwh - preHomeLow;
-        if (above > PRE_ACTIVATION_EV_THRESHOLD) {
-          r.homeLowKwh += preHomeLow;
-          r.evKwh      += above;
-          r.homeLowCost += preHomeLow * costPerKwh;
-          r.evCost      += above * costPerKwh;
-        } else {
-          r.homeLowKwh += kwh;      // small residual stays Home Low, no battery
-          r.homeLowCost += kwh * costPerKwh;
-        }
-        r.importCost += kwh * costPerKwh;
-        continue;
-      }
-
-      /* Off-peak: Home Low → EV → Hanchu Battery --------------------------- */
+      /* Off-peak: Home Low → EV → Hanchu Battery ---------------------------
+         myenergi (Zappi) is the SOURCE OF TRUTH for EV charging. We never
+         "guess" EV from off-peak draw — that draw is the Hanchu battery.
+         For dates before the battery was installed, if there's no Zappi data
+         we still attribute a meaningful off-peak draw to EV (there was no
+         battery to absorb it), using PRE_ACTIVATION_EV_THRESHOLD.          */
       const homeLow = Math.min(kwh, baseLoad);
       let remaining = kwh - homeLow;
 
-      // 2. EV (Zappi)
+      // EV (Zappi) — only from myenergi data.
       let ev = 0;
       const key = halfHourKey(iso);
       if (zappi.map.has(key)) {
         ev = Math.min(zappi.map.get(key), remaining);
-      } else if (!zappi.dates.has(uk.date) && kwh >= fallbackEV) {
-        // No Zappi data for this date at all → use the fallback heuristic.
-        ev = Math.max(0, kwh - baseLoad);
       }
       remaining -= ev;
 
-      // 3. Hanchu Battery residual
+      // Pre-battery dates: no Hanchu battery, so any off-peak draw above the
+      // base load that myenergi doesn't account for is treated as EV.
+      if (!batteryInstalled(uk.date) && ev === 0 && remaining > PRE_ACTIVATION_EV_THRESHOLD) {
+        ev = remaining;
+        remaining = 0;
+      }
+
+      // Hanchu Battery residual (post-battery dates only).
       const residual = Math.max(0, remaining);
       let battery = 0, extraHomeLow = 0;
-      if (residual >= minBattery) battery = residual;
-      else extraHomeLow = residual;
+      if (batteryInstalled(uk.date)) {
+        if (residual >= minBattery) battery = residual;
+        else extraHomeLow = residual;
+      } else {
+        extraHomeLow = residual;   // pre-battery: nothing left goes to battery
+      }
 
       r.homeLowKwh += homeLow + extraHomeLow;
       r.evKwh      += ev;
@@ -1662,6 +1662,7 @@ input::placeholder { color: var(--muted); opacity: .7; }
       const kwh = num(row.consumption);
       if (!iso || !Number.isFinite(kwh)) continue;
       const uk = ukParts(iso);
+      if (endDate && uk.date > endDate) continue;   // stay within the range
       record(iso, uk).exportKwh += kwh;
     }
 
@@ -1974,10 +1975,12 @@ input::placeholder { color: var(--muted); opacity: .7; }
       if (!includeKey) copy.apiKey = '';
       profiles[mpan] = copy;
     }
-    // Global (non-profile) settings: Zappi credentials, manual rates, date
-    // range and the fallback EV threshold. These live in one shared store and
-    // are what makes a fresh device (e.g. a phone) usable straight away.
+    // Global (non-profile) settings: Zappi credentials, manual rates and the
+    // fallback EV threshold. The date range (startDate/endDate) is deliberately
+    // excluded — each device should use its own sensible default (today-2).
     const settings = readGlobalSettings();
+    delete settings.startDate;
+    delete settings.endDate;
     if (!includeKey) settings.zappiKey = '';
     const payload = { profiles, activeMpan: data.activeMpan, settings };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -2030,10 +2033,13 @@ input::placeholder { color: var(--muted); opacity: .7; }
       saveProfiles(data);
 
       applyProfileToForm(data.profiles[data.activeMpan]);
-      // Restore global settings (Zappi credentials, manual rates, date range,
-      // fallback EV threshold) so a fresh device needs no manual re-entry.
+      // Restore global settings (Zappi credentials, manual rates, fallback EV
+      // threshold). The date range is NOT imported — each device uses its own.
       if (payload.settings && typeof payload.settings === 'object') {
-        applyGlobalSettings(payload.settings);
+        const s = Object.assign({}, payload.settings);
+        delete s.startDate;
+        delete s.endDate;
+        applyGlobalSettings(s);
       }
       saveGlobalSettings();
       refreshProfileSelect(data.activeMpan);
@@ -2120,14 +2126,17 @@ input::placeholder { color: var(--muted); opacity: .7; }
         log('No import intervals returned for that range. Check the MPAN/serial and date range.', 'warn');
       } else {
         // Log the actual span of intervals Octopus returned so it's clear
-        // whether today's data made it back from the API.
+        // whether the requested end date made it back from the API.
         const first = ukParts(importRows[0].interval_start).date;
         const last  = ukParts(importRows[importRows.length - 1].interval_start).date;
         log(`Import spans ${first} → ${last} (${importRows.length} intervals).`);
 
-        const today = todayUK();
-        if (last < today) {
-          log(`Note: the Octopus REST API hasn't published today (${today}) yet — the Octopus app may show newer data. Today's bar will fill in once the API catches up.`, 'warn');
+        // The Octopus REST API is a batch feed that lags the app by up to
+        // 48h (the app reads the smart meter / IHD directly). Warn whenever
+        // the newest returned interval is older than the requested end date.
+        if (last < s.endDate) {
+          log(`Note: the Octopus REST API has only published up to ${last}, but you asked for ${s.endDate}. ` +
+              `The Octopus app may show newer data (it uses a real-time feed). ${s.endDate}'s bar will fill in once the API catches up.`, 'warn');
         }
       }
 
