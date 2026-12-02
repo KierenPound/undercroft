@@ -37,7 +37,7 @@ class _IntroductionViewState extends State<IntroductionView> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Introduction & glossary'),
+        title: const Text('Introduction, glossary & FAQs'),
         backgroundColor: theme.colorScheme.surface,
         surfaceTintColor: Colors.transparent,
       ),
@@ -95,8 +95,51 @@ class _IntroductionViewState extends State<IntroductionView> {
             ),
             for (final entry in section.entries) _GlossaryTile(entry: entry),
           ],
+          const SizedBox(height: 28),
+          Text(
+            faqTitle,
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final faq in faqs) _FaqTile(faq: faq),
         ],
       ),
+    );
+  }
+}
+
+/// One question, folded away until it is tapped so the list stays scannable.
+class _FaqTile extends StatelessWidget {
+  const _FaqTile({required this.faq});
+
+  final FaqEntry faq;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    // ExpansionTile rules a border top and bottom by default, which would cut
+    // across the flat list the glossary above uses, so both shapes are
+    // stripped back.
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      childrenPadding: const EdgeInsets.only(bottom: 16),
+      shape: const Border(),
+      collapsedShape: const Border(),
+      title: Text(
+        faq.question,
+        style: theme.textTheme.titleSmall?.copyWith(
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      children: [
+        Text(
+          faq.answer,
+          style: theme.textTheme.bodyMedium?.copyWith(height: 1.45),
+        ),
+      ],
     );
   }
 }

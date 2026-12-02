@@ -1231,11 +1231,11 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
 
             const SizedBox(height: 16),
 
-            // The same introduction and glossary the router shows on a first
-            // sign-in, kept reachable here so the terms can be looked up again
-            // later without having to find the original screen.
+            // The same introduction, glossary and FAQs the router shows on a
+            // first sign-in, kept reachable here so the terms can be looked up
+            // again later without having to find the original screen.
             _SectionCard(
-              title: 'Introduction & glossary',
+              title: 'Introduction, glossary & FAQs',
               child: SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(

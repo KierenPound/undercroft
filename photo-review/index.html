@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Photo Review</title>
+<style>
+:root{
+  --bg:#f5f1e8; --panel:#ffffff; --panel-2:#f7f4ec; --text:#1b232d; --muted:#6b6a5e;
+  --border:#e3dccb; --accent:#5b7c6a; --accent-2:#3f6b57; --danger:#b4553f; --shadow:0 6px 18px rgba(91,124,106,.12);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.app{display:grid;grid-template-rows:auto 1fr;height:100vh;overflow:hidden}
+header{display:flex;align-items:center;gap:14px;padding:12px 18px;background:var(--panel);border-bottom:1px solid var(--border)}
+header h1{margin:0;font-size:16px;letter-spacing:.02em}
+header .sub{color:var(--muted);font-size:12.5px}
+header .spacer{flex:1}
+.chip{font-size:12px;color:var(--muted);background:var(--panel-2);border:1px solid var(--border);border-radius:999px;padding:5px 11px}
+.chip[data-ok="false"]{color:var(--danger)}
+main{display:grid;grid-template-columns:320px 1fr;overflow:hidden}
+aside{overflow:auto;background:var(--panel);border-right:1px solid var(--border);padding:10px 8px}
+aside h2{margin:6px 10px;font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
+.node{user-select:none}
+.row{display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:8px;cursor:pointer;white-space:nowrap;overflow:hidden}
+.row:hover{background:var(--panel-2)}
+.row.selected{background:#e7efe9;font-weight:600}
+.caret{width:14px;color:var(--muted);font-size:10px;flex:none;text-align:center}
+.caret.leaf{visibility:hidden}
+.name{overflow:hidden;text-overflow:ellipsis}
+.children{margin-left:14px;border-left:1px dashed var(--border)}
+.children[hidden]{display:none}
+.hint{color:var(--muted);font-size:12px;padding:4px 12px}
+.pane{display:grid;grid-template-rows:auto 1fr;overflow:hidden}
+.toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 18px;background:var(--panel);border-bottom:1px solid var(--border)}
+.toolbar .path{font-weight:650}
+.toolbar .count{color:var(--muted);font-size:12.5px}
+.toolbar .spacer{flex:1}
+select,input,button{font:inherit}
+select{padding:6px 9px;border:1px solid var(--border);border-radius:8px;background:var(--panel-2)}
+.btn{border:1px solid var(--border);background:var(--panel-2);border-radius:8px;padding:6px 11px;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn:disabled{opacity:.45;cursor:default}
+.folder-chips{display:flex;gap:8px;flex-wrap:wrap;padding:12px 18px 0}
+.fchip{border:1px solid var(--border);background:var(--panel-2);border-radius:999px;padding:5px 11px;cursor:pointer;font-size:12.5px}
+.fchip:hover{border-color:var(--accent)}
+.grid{overflow:auto;padding:16px 18px 40px;display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));align-content:start}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:var(--shadow);display:flex;flex-direction:column}
+.thumb{width:100%;aspect-ratio:1/1;object-fit:cover;background:var(--panel-2);cursor:zoom-in;display:block}
+.thumb.broken{object-fit:contain;padding:10px}
+.meta{padding:8px 10px 4px;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ops{display:flex;gap:6px;padding:6px 10px 10px}
+.ops .btn{flex:1;font-size:12px;padding:6px 6px}
+.ops .danger{color:var(--danger)}
+.empty{padding:40px 20px;color:var(--muted);text-align:center}
+.lightbox{position:fixed;inset:0;background:rgba(20,26,24,.86);display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;z-index:40;padding:24px}
+.lightbox.show{display:flex}
+.lightbox img{max-width:92vw;max-height:78vh;border-radius:10px;background:#000}
+.lightbox .ops{gap:10px;background:var(--panel);border-radius:12px;padding:10px 12px}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#243029;color:#fff;padding:9px 16px;border-radius:10px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
+.toast.show{opacity:1}
+.toast.err{background:#7a2e1c}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Photo Review</h1>
+    <span class="sub">Drive PhotoScans + local KierenReview</span>
+    <span class="spacer"></span>
+    <span class="chip" id="statusChip">Connecting…</span>
+    <button class="btn" id="refreshBtn">Refresh</button>
+  </header>
+  <main>
+    <aside id="tree"><h2>Sources</h2><div class="hint">Loading…</div></aside>
+    <section class="pane">
+      <div class="toolbar">
+        <span class="path" id="panePath">Select a folder</span>
+        <span class="count" id="paneCount"></span>
+        <span class="spacer"></span>
+        <label>Photos per page
+          <select id="pageSize">
+            <option value="16">16</option>
+            <option value="32" selected>32</option>
+            <option value="48">48</option>
+            <option value="96">96</option>
+            <option value="0">All</option>
+          </select>
+        </label>
+        <button class="btn" id="prevBtn" disabled>‹</button>
+        <span class="count" id="pageLabel">–</span>
+        <button class="btn" id="nextBtn" disabled>›</button>
+      </div>
+      <div style="overflow:auto;display:content">
+        <div class="folder-chips" id="folderChips"></div>
+        <div class="grid" id="grid"></div>
+      </div>
+    </section>
+  </main>
+</div>
+<div class="lightbox" id="lightbox">
+  <img id="lightboxImg" alt="">
+  <div class="ops">
+    <button class="btn danger" id="lbDelete">Move to To Delete</button>
+    <button class="btn" id="lbMisc">Move to Miscellaneous</button>
+    <button class="btn" id="lbClose">Close</button>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const state = { node: null, page: 1, size: 32, data: null, lbNode: null, selectedRow: null };
+const childrenCache = new Map();
+
+async function api(path, options) {
+  const response = await fetch(path, options);
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || `Request failed (${response.status})`);
+  return body;
+}
+
+function toast(message, isError) {
+  const el = document.getElementById('toast');
+  el.textContent = message;
+  el.classList.toggle('err', Boolean(isError));
+  el.classList.add('show');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+function makeNodeRow(folder, depth) {
+  const wrap = document.createElement('div');
+  wrap.className = 'node';
+  const row = document.createElement('div');
+  row.className = 'row';
+  const caret = document.createElement('span');
+  caret.className = 'caret';
+  caret.textContent = '▸';
+  const name = document.createElement('span');
+  name.className = 'name';
+  name.textContent = folder.name;
+  name.title = folder.name;
+  row.append(caret, name);
+  wrap.append(row);
+  const children = document.createElement('div');
+  children.className = 'children';
+  children.hidden = true;
+  wrap.append(children);
+
+  caret.addEventListener('click', async (event) => {
+    event.stopPropagation();
+    const opening = children.hidden;
+    children.hidden = !opening;
+    caret.textContent = opening ? '▾' : '▸';
+    if (!opening) return;
+    if (children.dataset.loaded) return;
+    try {
+      const data = await api(`/api/children?node=${encodeURIComponent(folder.node)}`);
+      children.dataset.loaded = '1';
+      if (!data.folders.length) {
+        const hint = document.createElement('div');
+        hint.className = 'hint';
+        hint.textContent = '(no subfolders)';
+        children.append(hint);
+        return;
+      }
+      data.folders.forEach((child) => children.append(makeNodeRow(child, depth + 1)));
+    } catch (error) {
+      toast(error.message, true);
+    }
+  });
+
+  row.addEventListener('click', () => selectFolder(folder.node, row));
+  return wrap;
+}
+
+function buildTree(roots) {
+  const aside = document.getElementById('tree');
+  aside.innerHTML = '<h2>Sources</h2>';
+  roots.forEach((root) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'node';
+    const row = document.createElement('div');
+    row.className = 'row';
+    const caret = document.createElement('span');
+    caret.className = 'caret';
+    caret.textContent = '▾';
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = root.label;
+    row.append(caret, name);
+    wrap.append(row);
+    const children = document.createElement('div');
+    children.className = 'children';
+    wrap.append(children);
+
+    async function load() {
+      if (children.dataset.loaded) return;
+      try {
+        const data = await api(`/api/children?node=${encodeURIComponent(root.node)}`);
+        children.dataset.loaded = '1';
+        data.folders.forEach((child) => children.append(makeNodeRow(child, 1)));
+        if (!data.folders.length) children.innerHTML = '<div class="hint">(empty)</div>';
+      } catch (error) {
+        toast(error.message, true);
+      }
+    }
+    caret.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const opening = children.hidden;
+      children.hidden = !opening;
+      caret.textContent = opening ? '▾' : '▸';
+      if (opening) load();
+    });
+    row.addEventListener('click', () => selectFolder(root.node, row));
+    wrap.append();
+    aside.append(wrap);
+    load();
+  });
+}
+
+function selectFolder(node, row) {
+  if (state.selectedRow) state.selectedRow.classList.remove('selected');
+  state.selectedRow = row;
+  if (row) row.classList.add('selected');
+  state.node = node;
+  state.page = 1;
+  loadFolder();
+}
+
+async function loadFolder() {
+  if (!state.node) return;
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '<div class="empty">Loading…</div>';
+  document.getElementById('folderChips').innerHTML = '';
+  try {
+    const data = await api(`/api/folder?node=${encodeURIComponent(state.node)}&page=${state.page}&size=${state.size}`);
+    state.data = data;
+    renderPane(data);
+  } catch (error) {
+    grid.innerHTML = '';
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.textContent = error.message;
+    grid.append(empty);
+    toast(error.message, true);
+  }
+}
+
+function renderPane(data) {
+  document.getElementById('panePath').textContent = data.label;
+  document.getElementById('paneCount').textContent =
+    `${data.total} photo${data.total === 1 ? '' : 's'}` + (data.folders.length ? ` · ${data.folders.length} subfolder(s)` : '');
+
+  const chips = document.getElementById('folderChips');
+  data.folders.forEach((folder) => {
+    const chip = document.createElement('button');
+    chip.className = 'fchip';
+    chip.textContent = folder.name;
+    chip.addEventListener('click', () => selectFolder(folder.node, null));
+    chips.append(chip);
+  });
+
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  if (!data.photos.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.textContent = data.folders.length
+      ? 'No photos directly in this folder — pick a subfolder above.'
+      : 'No photos found in this folder.';
+    grid.append(empty);
+  }
+  data.photos.forEach((photo) => grid.append(makeCard(photo, data)));
+
+  document.getElementById('pageLabel').textContent = data.size > 0 ? `${data.page} / ${data.pages}` : 'All';
+  document.getElementById('prevBtn').disabled = data.size === 0 || data.page <= 1;
+  document.getElementById('nextBtn').disabled = data.size === 0 || data.page >= data.pages;
+}
+
+function makeCard(photo, data) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.dataset.node = photo.node;
+
+  const img = document.createElement('img');
+  img.className = 'thumb';
+  img.loading = 'lazy';
+  img.src = photo.thumb;
+  img.alt = photo.name;
+  img.addEventListener('error', () => { img.classList.add('broken'); img.src = ''; img.alt = 'no preview'; });
+  img.addEventListener('click', () => openLightbox(photo, data));
+
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  meta.textContent = photo.name;
+  meta.title = `${photo.name}\n${(photo.bytes / 1048576).toFixed(2)} MB`;
+
+  const ops = document.createElement('div');
+  ops.className = 'ops';
+  const del = document.createElement('button');
+  del.className = 'btn danger';
+  del.textContent = data.deleteLabel;
+  del.addEventListener('click', () => moveNodes([photo.node], 'delete', card));
+  const misc = document.createElement('button');
+  misc.className = 'btn';
+  misc.textContent = data.miscLabel;
+  misc.addEventListener('click', () => moveNodes([photo.node], 'misc', card));
+  ops.append(del, misc);
+
+  card.append(img, meta, ops);
+  return card;
+}
+
+async function moveNodes(nodes, target, card) {
+  try {
+    const result = await api('/api/move', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nodes, target }),
+    });
+    const moved = new Set(result.moved || []);
+    if (card && moved.has(card.dataset.node)) card.remove();
+    if (state.data) {
+      state.data.photos = state.data.photos.filter((item) => !moved.has(item.node));
+      state.data.total = Math.max(0, state.data.total - moved.size);
+      document.getElementById('paneCount').textContent = `${state.data.total} photo${state.data.total === 1 ? '' : 's'}`;
+    }
+    if (moved.size) {
+      const destination = target === 'delete' ? 'To Delete' : 'Miscellaneous';
+      toast(`Moved ${moved.size} to PhotoScans / ${destination}.`);
+    }
+    const failed = result.failed || [];
+    if (failed.length) {
+      toast(`Could not move ${failed[0].node.split('/').pop()}: ${failed[0].error}`, true);
+    }
+    if (state.lbNode && moved.has(state.lbNode)) closeLightbox();
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+function openLightbox(photo, data) {
+  state.lbNode = photo.node;
+  const box = document.getElementById('lightbox');
+  document.getElementById('lightboxImg').src = `/api/image?node=${encodeURIComponent(photo.node)}`;
+  document.getElementById('lbDelete').textContent = `Move to ${data.deleteLabel}`;
+  document.getElementById('lbMisc').textContent = `Move to ${data.miscLabel}`;
+  box.classList.add('show');
+}
+
+function closeLightbox() {
+  document.getElementById('lightbox').classList.remove('show');
+  document.getElementById('lightboxImg').src = '';
+}
+
+async function refreshStatus() {
+  const chip = document.getElementById('statusChip');
+  try {
+    const status = await api('/api/status');
+    const drive = status.drive.ok ? `Drive: ${status.drive.email}` : 'Drive: unavailable';
+    const local = status.local.ok ? 'SSD: mounted' : 'SSD: missing';
+    chip.textContent = `${drive} · ${local}`;
+    chip.dataset.ok = String(status.drive.ok && status.local.ok);
+  } catch (error) {
+    chip.textContent = 'Status unavailable';
+    chip.dataset.ok = 'false';
+  }
+}
+
+function init() {
+  refreshStatus();
+  api('/api/tree').then((data) => buildTree(data.roots)).catch((error) => toast(error.message, true));
+
+  document.getElementById('pageSize').addEventListener('change', (event) => {
+    state.size = Number(event.target.value);
+    state.page = 1;
+    loadFolder();
+  });
+  document.getElementById('prevBtn').addEventListener('click', () => { state.page -= 1; loadFolder(); });
+  document.getElementById('nextBtn').addEventListener('click', () => { state.page += 1; loadFolder(); });
+  document.getElementById('refreshBtn').addEventListener('click', () => { childrenCache.clear(); location.reload(); });
+  document.getElementById('lbDelete').addEventListener('click', () => moveNodes([state.lbNode], 'delete', null));
+  document.getElementById('lbMisc').addEventListener('click', () => moveNodes([state.lbNode], 'misc', null));
+  document.getElementById('lbClose').addEventListener('click', closeLightbox);
+  document.getElementById('lightbox').addEventListener('click', (event) => {
+    if (event.target.id === 'lightbox') closeLightbox();
+  });
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeLightbox(); });
+}
+
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>

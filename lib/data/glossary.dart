@@ -1,4 +1,4 @@
-/// The text behind the introduction and glossary screen.
+/// The text behind the introduction, glossary and FAQ screen.
 ///
 /// Held as data rather than widgets because the same words appear in two
 /// places: once when someone first signs in, and again on demand from
@@ -29,6 +29,7 @@ const List<String> introductionParagraphs = [
   'The glossary below explains the terms you are likely to meet along the '
       'way: the forms, the courts and the tax. It is here whenever you want '
       'it, from Settings.',
+  'There is also an FAQs section at the end of this page.',
   'Nothing in this app is legal advice, and it does not replace a solicitor.',
 ];
 
@@ -275,4 +276,80 @@ const List<GlossarySection> glossary = [
           'record.',
     ),
   ]),
+];
+
+/// Heading shown above the questions.
+const String faqTitle = 'Questions people ask';
+
+/// One question and its answer.
+class FaqEntry {
+  const FaqEntry(this.question, this.answer);
+
+  final String question;
+  final String answer;
+}
+
+/// The questions owners and executors ask most often, with plain answers.
+///
+/// Ordered roughly by the order they come up in: getting the record out, what
+/// deleting does, who can see what, and how to get back in. Each answer
+/// describes what the app actually does, so it must be kept in step with the
+/// behaviour it describes.
+const List<FaqEntry> faqs = [
+  FaqEntry(
+    'How do I print everything out?',
+    'The main screen has a printer icon in the top right. Tapping it opens your '
+        'phone\u2019s print preview, where you can send the record to a printer '
+        'or choose Save as PDF. The document covers every saved field and '
+        'completed step, but not the uploaded files \u2014 wills, certificates, '
+        'photos and scanned ID \u2014 so keep copies of those separately. The '
+        'record itself stays in the cloud and is still there after printing.',
+  ),
+  FaqEntry(
+    'How do I delete data?',
+    'Deleting an item from a section removes only that item. For example, '
+        'deleting a contact, will or other uploaded file, or an organisation, '
+        'does not delete the rest of the estate. To remove everything, use '
+        '\u201cDelete my account\u201d in Settings. If you own the estate, this '
+        'permanently deletes the estate and all its information and files, '
+        'including contacts and organisations, and removes access for everyone '
+        'you invited. If you joined someone else\u2019s estate as an executor, '
+        'it deletes your account and your access only; the owner\u2019s estate '
+        'and its data remain. Account and estate deletion cannot be undone.',
+  ),
+  FaqEntry(
+    'What if I do not want my executor to see the data yet?',
+    'You do not have to send them the invite code straight away. They cannot '
+        'see the estate until they have the code and claim it. While '
+        'an invitation is still pending you can cancel it, and the code stops '
+        'working \u2014 you can invite them again at any time. If they have '
+        'already joined, removing their access ends it straight away.',
+  ),
+  FaqEntry(
+    'Who can see the estate?',
+    'The estate owner, and anyone whose invitation has been claimed and is '
+        'still listed under access in Settings. Nothing is shared unless you '
+        'arrange it: a code has to be generated, given out and claimed first.',
+  ),
+  FaqEntry(
+    'Where is the record kept?',
+    'In the cloud, behind your login, rather than only on your phone. That '
+        'means you can sign in on another phone and carry on where you left '
+        'off, so losing a phone does not lose the record. Settings also has an '
+        'app lock that can use your device\u2019s biometrics, such as Face ID '
+        'or fingerprint, with your device passcode as a fallback where '
+        'available.',
+  ),
+  FaqEntry(
+    'I have forgotten my password \u2014 what now?',
+    'The sign-in screen has a Forgot password? link. It emails a reset link to '
+        'the address you signed up with, and you set a new password from there.',
+  ),
+  FaqEntry(
+    'Why can I not invite anyone yet?',
+    'Inviting an executor is unlocked by the one-off \u201cComplete the '
+        'Handover\u201d purchase. Until that is done the invitation panels '
+        'appear, but no code can be generated. Everything else in the app '
+        'works without it.',
+  ),
 ];

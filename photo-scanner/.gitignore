@@ -1,0 +1,10 @@
+.venv/
+jobs/
+config.json
+oauth_credentials.json
+token.json
+drive_service_account.json
+start.log
+launchd.log
+__pycache__/
+*.pyc

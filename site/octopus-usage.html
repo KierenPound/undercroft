@@ -199,6 +199,16 @@ input::placeholder { color: var(--muted); opacity: .7; }
 /* ============================================================================
    CHART
    ========================================================================== */
+/* Usage chart and battery-today chart sit side by side on wide screens */
+.chart-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px; align-items: start; margin-bottom: 16px;
+}
+.chart-row > .card { margin-bottom: 0; height: 100%; }
+@media (max-width: 900px) {
+  .chart-row { grid-template-columns: minmax(0, 1fr); }
+}
+
 .chart-card { padding: 16px 18px 20px; }
 .chart-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .chart-head h2 { font-size: 15px; margin: 0; }
@@ -207,6 +217,10 @@ input::placeholder { color: var(--muted); opacity: .7; }
 .empty-state {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   text-align: center; color: var(--muted); font-size: 14px; padding: 20px; line-height: 1.6;
+}
+.battery-summary {
+  margin-top: 12px; font-size: 12.5px; color: var(--muted); line-height: 1.55;
+  border-top: 1px solid var(--border); padding-top: 10px; min-height: 1.5em;
 }
 
 /* ============================================================================
@@ -242,6 +256,17 @@ input::placeholder { color: var(--muted); opacity: .7; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* Live Hanchu battery chip in the header */
+.hanchu-chip {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--panel); font-size: 12.5px; color: var(--muted); white-space: nowrap;
+}
+.hanchu-chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.hanchu-chip[data-state="charging"]    .dot { background: #10b981; }
+.hanchu-chip[data-state="discharging"] .dot { background: #f59e0b; }
+.hanchu-chip[data-state="idle"]        .dot { background: #06b6d4; }
+
 @media (max-width: 560px) {
   .chart-holder { height: 320px; }
   .topbar h1 { font-size: 18px; }
@@ -265,6 +290,10 @@ input::placeholder { color: var(--muted); opacity: .7; }
       <div class="sub">Grid import split into Standard · Home Low · Hanchu Battery · EV (Zappi), with solar export</div>
     </div>
     <div class="spacer"></div>
+    <div class="hanchu-chip" id="hanchuChip" title="Hanchu battery state of charge">
+      <span class="dot"></span>
+      <span id="hanchuChipText">Battery —</span>
+    </div>
     <button class="icon-btn" id="themeToggle" type="button">Light mode</button>
   </div>
 
@@ -438,6 +467,39 @@ input::placeholder { color: var(--muted); opacity: .7; }
           <span class="hint" id="zappiStatus">No Zappi data loaded — off-peak EV will use the fallback threshold.</span>
         </div>
       </div>
+
+      <!-- --- Hanchu Battery --- -->
+      <div class="group-title">Hanchu Battery — optional</div>
+      <div class="field-grid">
+        <label class="field">
+          <span class="label">Local Proxy Base URL</span>
+          <input id="f_hanchuProxy" type="text" placeholder="http://localhost:8788/hanchu" autocomplete="off" spellcheck="false">
+          <span class="hint">The Hanchu cloud blocks browser CORS, so a small local proxy is needed. Run <code>tools/hanchu-proxy</code> on the Mac, then point this at it. On a phone, use the Mac's LAN IP instead of <code>localhost</code> (and open this page over the LAN too).</span>
+        </label>
+        <label class="field">
+          <span class="label">Inverter Serial (SN)</span>
+          <input id="f_hanchuSn" type="text" placeholder="e.g. H01XWX5CN0022" autocomplete="off" spellcheck="false">
+          <span class="hint">Your Hanchu inverter serial, sent to the proxy with each fetch.</span>
+        </label>
+        <label class="field">
+          <span class="label">Hanchu Account (email)</span>
+          <input id="f_hanchuUser" type="text" placeholder="you@example.com" autocomplete="off" spellcheck="false">
+          <span class="hint">The email you sign in to the Hanchu app with.</span>
+        </label>
+        <label class="field">
+          <span class="label">Hanchu Password</span>
+          <span class="input-wrap">
+            <input id="f_hanchuPassword" type="password" placeholder="Hanchu app password" autocomplete="off" spellcheck="false">
+            <button class="ghost-btn" type="button" data-toggle-for="f_hanchuPassword">Show</button>
+          </span>
+          <span class="hint">Stored locally only, and sent to your own proxy over the LAN — never to Octopus or anyone else. The battery SOC and today's charge/discharge are fetched together with your usage.</span>
+        </label>
+        <label class="field">
+          <span class="label">Battery Capacity (kWh)</span>
+          <input id="f_batteryCapacity" type="number" step="0.1" min="1">
+          <span class="hint">Usable capacity of your Hanchu battery, used to turn SOC% into kWh for the "Battery today" chart. Default 10.0.</span>
+        </label>
+      </div>
     </div>
   </details>
 
@@ -466,19 +528,35 @@ input::placeholder { color: var(--muted); opacity: .7; }
   <!-- ======================= KPI CARDS ======================= -->
   <div class="kpi-grid" id="kpiGrid"></div>
 
-  <!-- ======================= CHART ======================= -->
-  <section class="card chart-card">
-    <div class="chart-head">
-      <h2>Daily usage</h2>
-      <span class="meta" id="chartMeta">Import stacks above zero · solar export hangs below zero</span>
-    </div>
-    <div class="chart-holder">
-      <canvas id="usageChart"></canvas>
-      <div class="empty-state" id="chartEmpty">
-        Enter your Octopus details above and press <strong>Fetch Usage</strong> to build the chart.
+  <!-- ======================= CHARTS ======================= -->
+  <div class="chart-row">
+    <section class="card chart-card">
+      <div class="chart-head">
+        <h2>Daily usage</h2>
+        <span class="meta" id="chartMeta">Import stacks above zero · solar export hangs below zero</span>
       </div>
-    </div>
-  </section>
+      <div class="chart-holder">
+        <canvas id="usageChart"></canvas>
+        <div class="empty-state" id="chartEmpty">
+          Enter your Octopus details above and press <strong>Fetch Usage</strong> to build the chart.
+        </div>
+      </div>
+    </section>
+
+    <section class="card chart-card">
+      <div class="chart-head">
+        <h2>Battery today</h2>
+        <span class="meta" id="batteryMeta">Capacity · used today</span>
+      </div>
+      <div class="chart-holder">
+        <canvas id="batteryChart"></canvas>
+        <div class="empty-state" id="batteryChartEmpty">
+          Battery data will load when you press <strong>Fetch Usage</strong>.
+        </div>
+      </div>
+      <div class="battery-summary" id="hanchuStatus">No battery data loaded yet.</div>
+    </section>
+  </div>
 
   <!-- ======================= COST SUMMARY ======================= -->
   <section class="card cost-card" id="costCard" style="display:none">
@@ -487,6 +565,15 @@ input::placeholder { color: var(--muted); opacity: .7; }
       <span class="meta" id="costMeta">Based on your Octopus tariff unit rates (incl. VAT)</span>
     </div>
     <div class="kpi-grid" id="costGrid"></div>
+  </section>
+
+  <!-- ======================= BATTERY SAVINGS ======================= -->
+  <section class="card" id="savingsCard" style="display:none">
+    <div class="chart-head">
+      <h2>Battery savings</h2>
+      <span class="meta" id="savingsMeta">kWh shifted from peak to off-peak × (standard − off-peak rate)</span>
+    </div>
+    <div class="kpi-grid" id="savingsGrid"></div>
   </section>
 
   <!-- ======================= LOG ======================= -->
@@ -531,7 +618,7 @@ input::placeholder { color: var(--muted); opacity: .7; }
   const PROFILES_KEY = 'energy_dashboard_profiles';  // MPAN-keyed profiles + activeMpan
   const THEME_KEY    = 'octopusUsage.theme';
 
-  const API_BASE = 'https://api.octopus.energy/v1/electricity-meter-points';
+  const API_BASE = 'https://api.oegb-kraken.energy/v1/electricity-meter-points';
 
   /** Keep data colours in sync with the CSS custom properties. */
   const COLORS = {
@@ -539,7 +626,9 @@ input::placeholder { color: var(--muted); opacity: .7; }
     battery:  '#10b981',
     ev:       '#6366f1',
     standard: '#ec0f9a',
-    export:   '#f59e0b'
+    export:   '#f59e0b',
+    charge:   '#10b981',
+    discharge:'#f59e0b'
   };
 
   const FIELDS = {
@@ -561,6 +650,11 @@ input::placeholder { color: var(--muted); opacity: .7; }
     zappiHub:     'f_zappiHub',
     zappiKey:     'f_zappiKey',
     zappiProxy:   'f_zappiProxy',
+    hanchuProxy:  'f_hanchuProxy',
+    hanchuSn:     'f_hanchuSn',
+    hanchuUser:   'f_hanchuUser',
+    hanchuPassword:'f_hanchuPassword',
+    batteryCapacity: 'f_batteryCapacity',
     startDate:    'f_startDate',
     endDate:      'f_endDate'
   };
@@ -573,6 +667,9 @@ input::placeholder { color: var(--muted); opacity: .7; }
     batteryActiveFrom: '2026-11-27',
     manualDayRate: '', manualNightRate: '',
     zappiHub: '', zappiKey: '', zappiProxy: '',
+    hanchuProxy: 'http://localhost:8788/hanchu', hanchuSn: 'H01XWX5CN0022',
+    hanchuUser: '', hanchuPassword: '',
+    batteryCapacity: 10.0,
     startDate: '', endDate: ''
   };
 
@@ -722,6 +819,7 @@ input::placeholder { color: var(--muted); opacity: .7; }
     s.baseLoad   = num(s.baseLoad,   DEFAULT_SETTINGS.baseLoad);
     s.minBattery = num(s.minBattery, DEFAULT_SETTINGS.minBattery);
     s.fallbackEV = num(s.fallbackEV, DEFAULT_SETTINGS.fallbackEV);
+    s.batteryCapacity = num(s.batteryCapacity, DEFAULT_SETTINGS.batteryCapacity);
     s.offPeakStart = s.offPeakStart || DEFAULT_SETTINGS.offPeakStart;
     s.offPeakEnd   = s.offPeakEnd   || DEFAULT_SETTINGS.offPeakEnd;
     return s;
@@ -945,10 +1043,17 @@ input::placeholder { color: var(--muted); opacity: .7; }
       }
 
       if (!res.ok) {
-        if (res.status === 401) throw new Error(`${label}: 401 Unauthorised — check your Octopus API key.`);
-        if (res.status === 403) throw new Error(`${label}: 403 Forbidden — this key has no access to that MPAN.`);
-        if (res.status === 404) throw new Error(`${label}: 404 Not found — check the MPAN and meter serial.`);
-        throw new Error(`${label}: HTTP ${res.status} ${res.statusText}.`);
+        let detail = '';
+        try {
+          const errPayload = await res.json();
+          if (errPayload && errPayload.detail) detail = ` — ${errPayload.detail}`;
+          else if (errPayload && typeof errPayload === 'object') detail = ` — ${JSON.stringify(errPayload)}`;
+        } catch { /* ignore body parse failures */ }
+        if (res.status === 401) throw new Error(`${label}: 401 Unauthorised — check your Octopus API key.${detail}`);
+        if (res.status === 403) throw new Error(`${label}: 403 Forbidden — this key has no access to that MPAN.${detail}`);
+        if (res.status === 404) throw new Error(`${label}: 404 Not found — check the MPAN and meter serial.${detail}`);
+        if (res.status === 410) throw new Error(`${label}: 410 Gone — Octopus rejected this MPAN/serial. Check the import MPAN and meter serial match your current meter (Octopus detail:${detail || ' none provided'}).`);
+        throw new Error(`${label}: HTTP ${res.status} ${res.statusText}.${detail}`);
       }
 
       const payload = await res.json();
@@ -993,7 +1098,7 @@ input::placeholder { color: var(--muted); opacity: .7; }
       return { standard: [], night: [] };
     }
 
-    const base = `https://api.octopus.energy/v1/products/${encodeURIComponent(productCode)}/electricity-tariffs/${encodeURIComponent(tariffCode)}`;
+    const base = `https://api.oegb-kraken.energy/v1/products/${encodeURIComponent(productCode)}/electricity-tariffs/${encodeURIComponent(tariffCode)}`;
     const params = new URLSearchParams({ period_from: fromIso, period_to: toIso, page_size: '1500' });
     const auth = 'Basic ' + btoa(apiKey + ':');
 
@@ -1089,7 +1194,7 @@ input::placeholder { color: var(--muted); opacity: .7; }
    * varies between tariff families (Go, IOG, Agile, etc.).
    */
   async function fetchProductFlatRates({ productCode, apiKey }) {
-    const url = `https://api.octopus.energy/v1/products/${encodeURIComponent(productCode)}/`;
+    const url = `https://api.oegb-kraken.energy/v1/products/${encodeURIComponent(productCode)}/`;
     let res;
     // The product endpoint is public — try without auth first (some keys
     // don't have product-scope and would 403). Fall back to auth if needed.
@@ -1165,7 +1270,7 @@ input::placeholder { color: var(--muted); opacity: .7; }
    */
   async function listAccounts({ apiKey }) {
     if (!apiKey) throw new Error('API key is required.');
-    const url = 'https://api.octopus.energy/v1/accounts/';
+    const url = 'https://api.oegb-kraken.energy/v1/accounts/';
     const auth = 'Basic ' + btoa(apiKey + ':');
     let res;
     try { res = await fetch(url, { headers: { Authorization: auth } }); }
@@ -1188,7 +1293,7 @@ input::placeholder { color: var(--muted); opacity: .7; }
     if (!accountNumber) throw new Error('Account number is required (e.g. A-1234ABCD).');
     if (!apiKey) throw new Error('API key is required to read your account.');
 
-    const url = `https://api.octopus.energy/v1/accounts/${encodeURIComponent(accountNumber)}/`;
+    const url = `https://api.oegb-kraken.energy/v1/accounts/${encodeURIComponent(accountNumber)}/`;
     const auth = 'Basic ' + btoa(apiKey + ':');
 
     let res;
@@ -1471,17 +1576,18 @@ input::placeholder { color: var(--muted); opacity: .7; }
   }
 
   /** Live fetch through the optional local proxy. */
-  async function fetchZappiViaProxy() {
+  async function fetchZappiViaProxy(silent) {
     const s = readSettings();
-    if (!s.zappiProxy) { log('Zappi: no proxy base URL set — use the file picker or add a proxy.', 'warn'); return; }
-    if (!s.zappiHub || !s.zappiKey) { log('Zappi: hub serial and API key are required for a proxy fetch.', 'warn'); return; }
+    if (!s.zappiProxy) { if (!silent) log('Zappi: no proxy base URL set — use the file picker or add a proxy.', 'warn'); return; }
+    if (!s.zappiHub || !s.zappiKey) { if (!silent) log('Zappi: hub serial and API key are required for a proxy fetch.', 'warn'); return; }
+    if (!s.startDate || !s.endDate) { if (!silent) log('Zappi: set a date range first.', 'warn'); return; }
 
     const from = toApiIso(ukLocalToUtc(s.startDate, '00:00'));
     const to   = toApiIso(ukLocalToUtc(addDays(s.endDate, 1), '00:00'));
     const url  = `${s.zappiProxy}${s.zappiProxy.includes('?') ? '&' : '?'}` +
                  new URLSearchParams({ hub: s.zappiHub, key: s.zappiKey, from, to });
 
-    showOverlay('Fetching Zappi data…');
+    if (!silent) showOverlay('Fetching Zappi data…');
     try {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -1490,8 +1596,80 @@ input::placeholder { color: var(--muted); opacity: .7; }
     } catch (e) {
       log(`Zappi proxy fetch failed: ${e.message}. Use the file picker instead.`, 'err');
     } finally {
-      hideOverlay();
+      if (!silent) hideOverlay();
     }
+  }
+
+  /** Live battery state of charge through the optional local Hanchu proxy. */
+  async function fetchHanchuBattery(silent) {
+    const s = readSettings();
+    const status = $('hanchuStatus');
+    if (!s.hanchuProxy) {
+      setHanchuChip(null);
+      if (!silent) log('Hanchu: no proxy base URL set — run tools/hanchu-proxy and add its URL.', 'warn');
+      return;
+    }
+    if (!silent) showOverlay('Fetching battery…');
+    try {
+      // Credentials travel in the body, not the URL, so they never reach the
+      // proxy's access log. The proxy falls back to its own config if blank.
+      const res = await fetch(s.hanchuProxy, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          account: s.hanchuUser || '',
+          password: s.hanchuPassword || '',
+          sn: s.hanchuSn || ''
+        })
+      });
+      const data = await res.json().catch(() => null);
+      if (!data || data.ok === false) throw new Error((data && data.error) || `HTTP ${res.status}`);
+      setHanchuChip(data);
+      renderBatteryChart(data);
+      const power = data.batteryPowerW;
+      const flow = power == null ? '' :
+        power > 0 ? ` · charging ${Math.abs(power)} W` :
+        power < 0 ? ` · discharging ${Math.abs(power)} W` : ' · idle';
+      const capacity = num(readSettings().batteryCapacity, DEFAULT_SETTINGS.batteryCapacity);
+      const socPct = data.soc == null ? null : num(data.soc);
+      const availableKwh = socPct == null ? null : round((socPct / 100) * capacity, 1);
+      const soc = socPct == null ? 'SOC unknown' : `${socPct}%`;
+      const meta = $('batteryMeta');
+      if (meta) meta.textContent = socPct == null
+        ? 'Capacity · used today'
+        : `${socPct}% · ${availableKwh} kWh available`;
+      const today = (data.chargeTodayKwh == null && data.dischargeTodayKwh == null) ? '' :
+        ` · ${fmtKwh(data.chargeTodayKwh)} kWh in / ${fmtKwh(data.dischargeTodayKwh)} kWh out today`;
+      if (status) status.textContent = `${soc}${flow}${today}. Updated ${data.updated || ''}.`;
+      if (!silent) log(`Hanchu battery: ${soc}${flow}${today}.`, 'ok');
+    } catch (e) {
+      setHanchuChip(null);
+      renderBatteryChart(null);
+      const meta = $('batteryMeta');
+      if (meta) meta.textContent = 'Capacity · used today';
+      if (status) status.textContent = `Battery fetch failed: ${e.message}.`;
+      if (!silent) log(`Hanchu proxy fetch failed: ${e.message}. Is the local proxy running?`, 'err');
+    } finally {
+      if (!silent) hideOverlay();
+    }
+  }
+
+  /** Reflect a battery reading (or its absence) in the header chip. */
+  function setHanchuChip(data) {
+    const chip = $('hanchuChip'), text = $('hanchuChipText');
+    if (!chip || !text) return;
+    if (!data) {
+      chip.dataset.state = '';
+      text.textContent = 'Battery —';
+      chip.title = 'Hanchu battery state of charge (not loaded)';
+      return;
+    }
+    const power = data.batteryPowerW;
+    chip.dataset.state = power == null ? '' : power > 0 ? 'charging' : power < 0 ? 'discharging' : 'idle';
+    text.textContent = data.soc == null ? 'Battery —' : `Battery ${data.soc}%`;
+    chip.title = `${data.soc == null ? 'SOC unknown' : data.soc + '%'}` +
+                 (power == null ? '' : ` · ${power} W`) +
+                 (data.updated ? ` · updated ${data.updated}` : '');
   }
 
   /* ==========================================================================
@@ -1573,7 +1751,8 @@ input::placeholder { color: var(--muted); opacity: .7; }
           importKwh: 0, standardKwh: 0, homeLowKwh: 0, batteryKwh: 0, evKwh: 0, exportKwh: 0,
           // Cost fields (GBP). standardRate is p/kWh applied to peak; offPeakRate to off-peak.
           standardRate: 0, offPeakRate: 0,
-          standardCost: 0, homeLowCost: 0, batteryCost: 0, evCost: 0, importCost: 0
+          standardCost: 0, homeLowCost: 0, batteryCost: 0, evCost: 0, importCost: 0,
+          batterySavings: 0
         };
         records.set(iso, r);
       }
@@ -1654,6 +1833,14 @@ input::placeholder { color: var(--muted); opacity: .7; }
       r.evCost      += ev * costPerKwh;
       r.batteryCost += battery * costPerKwh;
       r.importCost  += kwh * costPerKwh;
+
+      // Battery savings: the kWh stored at the off-peak rate displaces import
+      // that would otherwise be bought at the standard/day rate, so the saving
+      // per kWh is (standard rate − off-peak rate).
+      if (battery > 0) {
+        const dayRate = rateForInterval(r.startMs, false);    // standard rate now
+        r.batterySavings = battery * Math.max(0, dayRate - rate) / 100;
+      }
     }
 
     /* -------- export intervals ------------------------------------------- */
@@ -1674,7 +1861,8 @@ input::placeholder { color: var(--muted); opacity: .7; }
       let d = dailyMap.get(r.date);
       if (!d) {
         d = { date: r.date, importKwh: 0, standardKwh: 0, homeLowKwh: 0, batteryKwh: 0, evKwh: 0, exportKwh: 0,
-              standardCost: 0, homeLowCost: 0, batteryCost: 0, evCost: 0, importCost: 0 };
+              standardCost: 0, homeLowCost: 0, batteryCost: 0, evCost: 0, importCost: 0,
+              batterySavings: 0 };
         dailyMap.set(r.date, d);
       }
       d.importKwh    += r.importKwh;
@@ -1688,12 +1876,14 @@ input::placeholder { color: var(--muted); opacity: .7; }
       d.batteryCost  += r.batteryCost;
       d.evCost       += r.evCost;
       d.importCost   += r.importCost;
+      d.batterySavings += r.batterySavings;
     }
 
     // Ensure every day in the requested range appears on the chart, even when
     // Octopus hasn't ingested that day's intervals yet (common for "today").
     const empty = () => ({ importKwh: 0, standardKwh: 0, homeLowKwh: 0, batteryKwh: 0, evKwh: 0, exportKwh: 0,
-                           standardCost: 0, homeLowCost: 0, batteryCost: 0, evCost: 0, importCost: 0 });
+                           standardCost: 0, homeLowCost: 0, batteryCost: 0, evCost: 0, importCost: 0,
+                           batterySavings: 0 });
     if (s.startDate && s.endDate && s.startDate <= s.endDate) {
       for (let d = s.startDate; d <= s.endDate; d = addDays(d, 1)) {
         if (!dailyMap.has(d)) dailyMap.set(d, Object.assign({ date: d }, empty()));
@@ -1729,7 +1919,8 @@ input::placeholder { color: var(--muted); opacity: .7; }
       { label: 'Total Grid Import', value: totalImport, color: 'var(--accent-2)' },
       { label: 'Standard / Peak',   value: standard,    color: COLORS.standard, share: pct(standard) },
       { label: 'Home Low / Off-Peak', value: homeLow,   color: COLORS.homeLow,  share: pct(homeLow) },
-      { label: 'Hanchu Battery',    value: battery,     color: COLORS.battery,  share: pct(battery) },
+      { label: 'Hanchu Battery',    value: battery,     color: COLORS.battery,  share: pct(battery),
+        title: 'Off-peak residual from your Octopus import (base load + EV subtracted). Not a live Hanchu reading.' },
       { label: 'EV / Zappi',        value: ev,          color: COLORS.ev,       share: pct(ev) }
     ];
 
@@ -1742,6 +1933,7 @@ input::placeholder { color: var(--muted); opacity: .7; }
       const card = document.createElement('div');
       card.className = 'kpi';
       card.style.setProperty('--kpi-color', c.color);
+      if (c.title) card.title = c.title;
       card.innerHTML =
         `<div class="kpi-label"><span class="swatch" style="background:${c.color}"></span>${c.label}</div>` +
         `<div class="kpi-value">${fmtKwh(c.value)}<span class="unit">kWh</span></div>` +
@@ -1801,17 +1993,143 @@ input::placeholder { color: var(--muted); opacity: .7; }
     }
   }
 
+  /**
+   * Render the battery savings card. Only shown when there's battery kWh and
+   * tariff rates are available (so the standard vs off-peak spread is known).
+   * Savings = battery kWh × (standard rate − off-peak rate).
+   */
+  function renderBatterySavings(daily) {
+    const card = $('savingsCard');
+    const grid = $('savingsGrid');
+
+    const batteryKwh = sumBy(daily, 'batteryKwh');
+    const savings    = sumBy(daily, 'batterySavings');
+    const batteryCost = sumBy(daily, 'batteryCost');   // > 0 ⇒ tariff rates were applied
+
+    // Show only when there's battery kWh AND it was costed (i.e. tariff rates
+    // are available). With no rates the savings would be £0 and meaningless.
+    if (batteryKwh <= 0 || batteryCost <= 0) {
+      card.style.display = 'none';
+      return;
+    }
+    card.style.display = '';
+    grid.innerHTML = '';
+
+    const perKwh = batteryKwh > 0 ? (savings / batteryKwh * 100) : 0;   // p/kWh saved
+    const days = daily.filter((d) => num(d.batteryKwh) > 0).length;
+    const perDay = days > 0 ? savings / days : savings;
+
+    const cards = [
+      { label: 'Total Battery Savings',  value: savings, color: COLORS.battery,
+        share: `${fmtKwh(batteryKwh)} kWh shifted · ${perKwh.toFixed(1)} p/kWh saved` },
+      { label: 'kWh Stored Off-Peak',    value: batteryKwh, color: COLORS.ev,
+        share: `${days} charging day(s)`, unit: 'kWh' },
+      { label: 'Average Saved / Day',    value: perDay, color: COLORS.homeLow,
+        unit: 'GBP' }
+    ];
+
+    for (const c of cards) {
+      const el = document.createElement('div');
+      el.className = 'kpi';
+      el.style.setProperty('--kpi-color', c.color);
+      const unit = c.unit || 'GBP';
+      const value = unit === 'GBP' ? fmtGbp(c.value) : `${fmtKwh(c.value)}<span class="unit">kWh</span>`;
+      el.innerHTML =
+        `<div class="kpi-label"><span class="swatch" style="background:${c.color}"></span>${c.label}</div>` +
+        `<div class="kpi-value">${value}</div>` +
+        (c.share ? `<div class="kpi-share">${c.share}</div>` : '');
+      grid.appendChild(el);
+    }
+  }
+
   /* ==========================================================================
    * 8. RENDERING — CHART (Chart.js)
    * ======================================================================== */
 
   let chart = null;
+  let batteryChart = null;
 
   /** "DD MMM" label from a YYYY-MM-DD string. */
   function dayLabel(dateStr) {
     const [y, m, d] = dateStr.split('-').map(Number);
     const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
     return `${String(d).padStart(2, '0')} ${months[m - 1]}`;
+  }
+
+  /**
+   * Battery-today chart.
+   *
+   * Two columns:
+   *   "Capacity"   – the battery's full usable capacity (from settings).
+   *   "Used today" – energy discharged so far today.
+   *
+   * The visual proportion (used / capacity) matches the SOC drop, so it's
+   * immediately clear how much of the battery today's draw represents.
+   * The live SOC and available kWh are shown in the panel header.
+   *
+   * Falls back to the charge/discharge view if discharge is unavailable.
+   *
+   * @param {{soc:number|null, chargeTodayKwh:number|null, dischargeTodayKwh:number|null}} data
+   */
+  function renderBatteryChart(data) {
+    const emptyEl = $('batteryChartEmpty');
+    const s = readSettings();
+    const capacity = num(s.batteryCapacity, DEFAULT_SETTINGS.batteryCapacity);
+
+    const soc = num(data?.soc, null);
+    const charge = num(data?.chargeTodayKwh, null);
+    const discharge = num(data?.dischargeTodayKwh, null);
+
+    // Primary view: full capacity vs used today.
+    const primary = (capacity > 0 && discharge != null);
+    // Fallback view: charge vs discharge (when capacity/discharge unavailable).
+    const fallback = (charge != null || discharge != null);
+
+    const hasData = primary || fallback;
+    if (emptyEl) emptyEl.style.display = hasData ? 'none' : 'flex';
+
+    if (batteryChart) { batteryChart.destroy(); batteryChart = null; }
+    if (!hasData || typeof Chart === 'undefined') return;
+
+    const labels = primary ? ['Capacity', 'Used today'] : ['Charge', 'Discharge'];
+    const values = primary
+      ? [capacity, discharge]
+      : [num(charge, 0), num(discharge, 0)];
+    const colors = [COLORS.charge, COLORS.discharge];
+
+    const textColor = getComputedStyle(document.body).color;
+    batteryChart = new Chart($('batteryChart').getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [{
+          data: values,
+          backgroundColor: colors,
+          borderWidth: 0,
+          borderRadius: 4,
+          borderSkipped: false
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: { label: (ctx) => `${ctx.label}: ${num(ctx.parsed.y).toFixed(2)} kWh` }
+          }
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: textColor } },
+          y: {
+            beginAtZero: true,
+            grid: { color: 'rgba(128,148,184,.18)' },
+            ticks: { color: textColor, callback: (v) => `${v} kWh` }
+          }
+        }
+      }
+    });
   }
 
   function renderChart(daily, hasExport) {
@@ -1982,6 +2300,7 @@ input::placeholder { color: var(--muted); opacity: .7; }
     delete settings.startDate;
     delete settings.endDate;
     if (!includeKey) settings.zappiKey = '';
+    if (!includeKey) settings.hanchuPassword = '';
     const payload = { profiles, activeMpan: data.activeMpan, settings };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -2111,6 +2430,12 @@ input::placeholder { color: var(--muted); opacity: .7; }
       // Import, export, and tariff rates are fetched concurrently.
       // The tariff rate fetch is wrapped so it can never block the chart —
       // if the tariff code is wrong or the endpoint fails, we just skip costs.
+      // The Hanchu battery SOC + today's charge/discharge are fetched at the
+      // same time (silently — it renders its own chip and chart). It can never
+      // block the usage chart: if the proxy isn't running, it just logs.
+      // Zappi (myenergi) is also fetched automatically when a proxy is
+      // configured, so the EV column fills in without a manual click.
+      const zappiConfigured = !!(s.zappiProxy && s.zappiHub && s.zappiKey);
       const [importRows, exportRows, rates] = await Promise.all([
         fetchConsumption({ mpan: s.importMpan, serial: s.importSerial, apiKey: s.apiKey,
                            fromIso, toIso, label: 'Import' }),
@@ -2119,7 +2444,11 @@ input::placeholder { color: var(--muted); opacity: .7; }
                                fromIso, toIso, label: 'Export' })
           : Promise.resolve([]),
         fetchTariffRates({ tariffCode: s.tariffCode, apiKey: s.apiKey, fromIso, toIso })
-          .catch((err) => { log(`Tariff rates skipped: ${err.message || err}`, 'warn'); return { standard: [], night: [] }; })
+          .catch((err) => { log(`Tariff rates skipped: ${err.message || err}`, 'warn'); return { standard: [], night: [] }; }),
+        fetchHanchuBattery(true).catch(() => {}),
+        zappiConfigured
+          ? fetchZappiViaProxy(true).catch(() => {})
+          : Promise.resolve()
       ]);
 
       if (!importRows.length) {
@@ -2162,6 +2491,7 @@ input::placeholder { color: var(--muted); opacity: .7; }
       renderKpis(result.daily, hasExport);
       renderChart(result.daily, hasExport);
       renderCosts(result.daily);
+      renderBatterySavings(result.daily);
       $('csvBtn').disabled = result.intervals.length === 0;
 
       const perImport = Math.max(0, num(s.baseLoad));
@@ -2278,6 +2608,18 @@ input::placeholder { color: var(--muted); opacity: .7; }
     });
 
     log('Ready. Enter your Octopus API key, MPAN and meter serial, then press Fetch Usage.');
+
+    // If Octopus credentials are already saved from a previous session, run
+    // the fetch automatically on load (alongside the battery). If any required
+    // field is missing, skip silently so first-time visitors don't see errors.
+    const s = readSettings();
+    if (s.apiKey && s.importMpan && s.importSerial && s.startDate && s.endDate) {
+      runFetch();
+    }
+
+    // Show the battery SOC on load if a proxy is configured (silent — no
+    // console noise when the proxy isn't running).
+    fetchHanchuBattery(true);
   }
 
   function safeJson(text) {

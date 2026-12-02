@@ -68,5 +68,16 @@ repomix-output.xml
 # local R2 credential notes — never commit
 r2storage
 
+# Hanchu battery proxy credentials (local only — never commit)
+tools/hanchu-proxy/config.json
+tools/hanchu-proxy/launchd.log
+
+# Google Drive cleanup token (broader scope, local only — never commit)
+photo-scanner/token.cleanup.json
+
 # TRAE IDE — zipped HTML share packages, not source
 .trae-html-share-packages/
+
+# Node tooling (energy-dashboard) — deps and Wrangler local state
+node_modules/
+.wrangler/

@@ -1,0 +1,24 @@
+{
+  "host": "0.0.0.0",
+  "port": 8799,
+  "page_size": 32,
+  "thumbnail_px": 320,
+  "drive": {
+    "enabled": true,
+    "token_path": "token.json",
+    "bootstrap_token_path": "../photo-scanner/token.cleanup.json",
+    "root_folder_id": "1zwkvPa6yHlki6r7mNrMigcr-c_kkQhAR",
+    "root_label": "PhotoScans (Google Drive)"
+  },
+  "local": {
+    "enabled": true,
+    "root": "/Volumes/KierenSSD/WindowsPC Photos Complete",
+    "albums_dir": "Brenda Pictures",
+    "after": "hawaii 2013",
+    "root_label": "KierenReview (local)"
+  },
+  "targets": {
+    "delete": "To Delete",
+    "misc": "Miscellaneous"
+  }
+}

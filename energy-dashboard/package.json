@@ -1,0 +1,15 @@
+{
+  "name": "energy-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Multi-tenant energy dashboard backend: Cloudflare Pages Functions + Supabase, with pluggable provider adapters.",
+  "scripts": {
+    "test": "node --test",
+    "dev": "wrangler pages dev public --compatibility-date=2026-12-01",
+    "deploy": "wrangler pages deploy public"
+  },
+  "devDependencies": {
+    "wrangler": "^4.170.0"
+  }
+}

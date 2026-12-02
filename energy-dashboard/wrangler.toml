@@ -1,0 +1,14 @@
+# Cloudflare Pages project for the energy dashboard.
+#
+# The static page (P2: energy-dashboard.html) is served from ./public; the API
+# lives in ./functions and is bundled automatically.
+#
+# Secrets are NOT stored here. Set them once with:
+#   npx wrangler pages secret put SUPABASE_URL --project-name energy-dashboard
+#   npx wrangler pages secret put SUPABASE_SERVICE_ROLE_KEY --project-name energy-dashboard
+#   npx wrangler pages secret put CREDS_KEY --project-name energy-dashboard
+#   npx wrangler pages secret put ADMIN_PASSWORD --project-name energy-dashboard
+
+name = "energy-dashboard"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "./public"

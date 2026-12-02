@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo Scanner · Epson</title>
+<style>
+:root{
+  --bg:#f5f1e8; --panel:#fff; --panel-2:#f7f4ec; --text:#1b232d; --muted:#6b6a5e;
+  --border:#e3dccb; --accent:#5b7c6a; --accent-2:#3f8f6b; --danger:#b4453b;
+  --shadow:0 10px 30px rgba(91,124,106,.14); --radius:14px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased}
+.wrap{max-width:940px;margin:0 auto;padding:22px 18px 70px}
+h1{font-size:22px;margin:0;letter-spacing:-.2px}
+.sub{color:var(--muted);font-size:13px;margin-top:3px}
+code{background:var(--panel-2);border:1px solid var(--border);border-radius:6px;padding:1px 6px;font-size:12.5px}
+
+.topbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 0 18px}
+.spacer{flex:1 1 auto}
+.chip{display:flex;align-items:center;gap:7px;background:var(--panel);border:1px solid var(--border);
+  border-radius:999px;padding:6px 12px;font-size:12.5px;box-shadow:var(--shadow)}
+.dot{width:9px;height:9px;border-radius:50%;background:#c9c2b0;flex:none}
+.dot.ok{background:var(--accent-2);box-shadow:0 0 0 3px rgba(63,143,107,.18)}
+.dot.bad{background:var(--danger);box-shadow:0 0 0 3px rgba(180,69,59,.18)}
+
+.card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);
+  box-shadow:var(--shadow);margin-bottom:16px;padding:18px}
+.row{display:flex;gap:14px;flex-wrap:wrap}
+.field{display:flex;flex-direction:column;gap:6px}
+.field.grow{flex:1 1 320px}
+.field span{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+input[type=text],select{font:inherit;padding:11px 12px;border:1px solid var(--border);border-radius:10px;
+  background:var(--panel-2);color:var(--text);outline:none;transition:border-color .15s}
+input[type=text]:focus,select:focus{border-color:var(--accent-2)}
+.check{display:flex;align-items:center;gap:9px;margin-top:14px;font-size:13.5px;color:var(--muted)}
+.actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:16px}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--border);
+  background:var(--panel-2);color:var(--text);padding:11px 16px;transition:all .15s}
+button:hover{border-color:var(--accent-2)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:650;padding:12px 30px}
+button.primary:hover{background:var(--accent-2);border-color:var(--accent-2)}
+button:disabled{opacity:.5;cursor:not-allowed}
+.hint{font-size:12.5px;color:var(--muted)}
+.hidden{display:none!important}
+
+.progress{height:10px;border-radius:999px;background:var(--panel-2);border:1px solid var(--border);overflow:hidden}
+#bar{height:100%;width:0;background:var(--accent-2);transition:width .4s ease}
+.progmsg{margin-top:10px;font-size:13.5px;color:var(--muted);display:flex;align-items:center;gap:9px}
+.spin{width:13px;height:13px;border:2px solid var(--border);border-top-color:var(--accent-2);
+  border-radius:50%;animation:sp .8s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+.results-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.results-head strong{font-size:15px}
+.banner{border-radius:10px;padding:10px 13px;font-size:13.5px;margin-bottom:14px}
+.banner.warn{background:#fdf3e2;border:1px solid #f0dcb4;color:#8a6a24}
+.banner.err{background:#fbeae8;border:1px solid #eec4bf;color:var(--danger)}
+.banner.ok{background:#eef5f0;border:1px solid #cfe3d6;color:#2f6b4c}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.tile{border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--panel-2);
+  transition:transform .12s,border-color .12s}
+.tile:hover{transform:translateY(-2px);border-color:var(--accent-2)}
+.tile a.img{display:flex;align-items:center;justify-content:center;width:100%;height:150px;background:#efe9dc;
+  overflow:hidden;cursor:zoom-in}
+.tile img{display:block;max-width:100%;max-height:150px;width:auto;height:auto;object-fit:contain;
+  transition:transform .25s ease;transform-origin:center center}
+.tile .cap{font-size:11.5px;color:var(--muted);padding:7px 9px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile-actions{display:flex;gap:6px;padding:0 9px 9px}
+.rot-btn{flex:1;font-size:12px;padding:6px 8px;border-radius:8px;border:1px solid var(--border);
+  background:var(--panel);color:var(--text);cursor:pointer;transition:all .12s}
+.rot-btn:hover{border-color:var(--accent-2);color:var(--accent-2)}
+.rot-btn.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.photo-viewer{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;
+  padding:calc(76px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom));
+  background:rgba(16,20,22,.97)}
+.photo-viewer.hidden{display:none}
+.photo-viewer img{display:block;max-width:100%;max-height:calc(100vh - 92px);
+  max-height:calc(100dvh - 92px);width:auto;height:auto;object-fit:contain}
+.viewer-back{position:absolute;top:calc(12px + env(safe-area-inset-top));left:12px;z-index:1;
+  min-height:46px;padding:10px 16px;background:#fff;border-color:#fff;color:#1b232d;
+  font-weight:650;box-shadow:0 3px 14px rgba(0,0,0,.28)}
+.viewer-back:hover{background:#f5f1e8;border-color:#f5f1e8}
+.save-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;
+  padding-top:14px;border-top:1px solid var(--border)}
+.save-bar .hint{color:var(--muted);font-size:12.5px}
+details.howto summary{cursor:pointer;font-weight:600;list-style:none}
+details.howto summary::-webkit-details-marker{display:none}
+details.howto summary::before{content:"▸ ";color:var(--accent-2)}
+details.howto[open] summary::before{content:"▾ "}
+details.howto ul{margin:12px 0 0;padding-left:20px;color:var(--muted);font-size:13.5px}
+details.howto li{margin:6px 0}
+.settings{margin-top:14px;display:none;gap:12px;flex-wrap:wrap}
+.settings.show{display:flex}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <div>
+      <h1>Photo Scanner</h1>
+      <div class="sub">Epson ET-2820 · saving to <code id="basedir">{{ 'Google Drive' if drive_enabled else base_dir }}</code></div>
+    </div>
+    <div class="spacer"></div>
+    <div class="chip" title="Open this on your phone (same WiFi)">
+      <span class="dot ok"></span>
+      <a href="http://{{ local_ip }}:{{ port }}" style="text-decoration:none;color:inherit">📱 {{ local_ip }}:{{ port }}</a>
+    </div>
+    <div class="chip"><span class="dot" id="dot"></span><span id="statustext">Checking scanner…</span></div>
+    <button id="refresh">Test connection</button>
+    <button id="gear" title="Settings">⚙︎</button>
+  </div>
+
+  <section class="card">
+    <div class="row">
+      <label class="field grow">
+        <span>Folder name</span>
+        <input id="folder" type="text" placeholder="e.g. Gran's album 1972" autocomplete="off">
+      </label>
+      <label class="field">
+        <span>Quality</span>
+        <select id="dpi">
+          <option value="200">200 dpi</option>
+          <option value="300">300 dpi</option>
+          <option value="600" selected>600 dpi</option>
+          <option value="1200">1200 dpi (slow)</option>
+        </select>
+      </label>
+    </div>
+    <label class="check"><input type="checkbox" id="preview" checked> Preview only — detect &amp; straighten, but don't save</label>
+
+    <div class="actions">
+      <button class="primary" id="scan">Scan</button>
+      <span class="hint">Lay photos on the glass, leave small gaps, close the lid.</span>
+    </div>
+
+    <div class="settings" id="settings">
+      <label class="field grow">
+        <span>Scanner address</span>
+        <input id="host" type="text" value="{{ host }}">
+      </label>
+      <label class="field grow">
+        <span>Save folder (base)</span>
+        <input id="base" type="text" value="{{ base_dir }}">
+      </label>
+      <div style="flex:1 1 100%;margin-top:4px">
+        <label class="check" style="margin-top:0">
+          <input type="checkbox" id="drive" {{ 'checked' if drive_enabled else '' }}>
+          Save photos to Google Drive instead of this Mac
+        </label>
+      </div>
+      <label class="field grow">
+        <span>Drive folder ID</span>
+        <input id="drivefolder" type="text" value="{{ drive_folder_id }}" placeholder="from the folder URL">
+      </label>
+      <div class="field grow" style="justify-content:center">
+        <button id="savesettings" style="align-self:flex-end">Save settings</button>
+      </div>
+      <div class="sub" id="drivestatus" style="flex:1 1 100%;margin-top:6px"></div>
+      <div class="sub" id="drivesetup" style="flex:1 1 100%;margin-top:4px"></div>
+    </div>
+  </section>
+
+  <section class="card hidden" id="progressCard">
+    <div class="progress"><div id="bar"></div></div>
+    <div class="progmsg"><span class="spin" id="spin"></span><span id="progmsg">…</span></div>
+  </section>
+
+  <section class="card hidden" id="resultsCard">
+    <div id="banner"></div>
+    <div class="results-head">
+      <strong id="resulttitle"></strong>
+      <span class="sub" id="resultsub"></span>
+    </div>
+    <div class="grid" id="grid"></div>
+    <div class="save-bar hidden" id="savebar">
+      <button class="primary" id="save">Save photos</button>
+      <span class="hint" id="savestatus">Will save 0 photo(s)</span>
+    </div>
+  </section>
+
+  <details class="card howto">
+    <summary>How to use</summary>
+    <ul>
+      <li>Put several photos face-down on the scanner glass with a small gap between them. Six or so at a time works well.</li>
+      <li>To use this from your <b>phone</b>: connect your phone to the same WiFi, then open the address shown in the 📱 chip at the top.</li>
+      <li>Close the lid fully — the app finds the photos against the white lid and straightens any that are crooked.</li>
+      <li>Type a folder name and press <b>Scan</b>. Each photo is saved as a separate straightened file.</li>
+      <li>Tick <b>Preview only</b> to check the photos before saving — then use <b>↻ Rotate</b> under any photo to flip portrait↔landscape, and press <b>Save to folder</b>.</li>
+      <li>To save to Google Drive instead of this Mac: open ⚙︎, enable Drive, and paste the folder ID (one-time setup).</li>
+      <li>Keep original photos away from the glass edge (about 5 mm) so the whole photo is captured.</li>
+      <li>Tap any thumbnail to enlarge it, then use <b>Back to photos</b> to return.</li>
+    </ul>
+  </details>
+
+</div>
+
+<div class="photo-viewer hidden" id="photoViewer" role="dialog" aria-modal="true"
+     aria-label="Full-size photo" aria-hidden="true">
+  <button class="viewer-back" id="viewerBack" type="button">Back to photos</button>
+  <img id="viewerImage" alt="">
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let timer = null, elapsed = 0, currentJobId = null, rotations = {};
+let viewerReturnFocus = null, previousBodyOverflow = '', previewPhotoCount = 0;
+let driveConfigured = {{ drive_enabled|tojson }};
+let localBaseDir = {{ base_dir|tojson }};
+
+// ---- audible notifications (Web Audio, no sound files needed) ----
+let _audioCtx = null, _audioUnlocked = false;
+function actx(){
+  if(!_audioCtx){ try{ _audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){} }
+  return _audioCtx;
+}
+// iOS/Safari require the AudioContext to be created AND an audible sound to
+// be played during a user gesture. Call this from any click handler to unlock.
+function unlockAudio(){
+  const ac = actx();
+  if(!ac) return;
+  if(ac.state === 'suspended'){ ac.resume(); }
+  if(_audioUnlocked) return;
+  _audioUnlocked = true;
+  // Play a real (soft, short) audible tick — iOS needs audible audio, not
+  // silence, to unlock the audio pipeline for later beeps.
+  try{
+    const o = ac.createOscillator();
+    const g = ac.createGain();
+    o.type = 'sine';
+    o.frequency.value = 600;
+    g.gain.setValueAtTime(0.0001, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.12, ac.currentTime + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + 0.08);
+    o.connect(g).connect(ac.destination);
+    o.start(); o.stop(ac.currentTime + 0.09);
+  }catch(e){}
+  // Also prime the HTML5 audio elements (iOS unlocks them on first play).
+  for(const k of Object.keys(_audioEls)){
+    try{ _audioEls[k].play().then(()=>{ _audioEls[k].pause(); _audioEls[k].currentTime = 0; }).catch(()=>{}); }catch(e){}
+  }
+}
+function beep(freq, dur, when){
+  const ac = actx();
+  if(!ac) return;
+  // iOS may have auto-suspended the context (e.g. during a long scan).
+  // Resume, then schedule the sound a touch later so the resume completes first.
+  if(ac.state === 'suspended'){ ac.resume(); when = (when || 0) + 0.15; }
+  const t0 = ac.currentTime + (when || 0);
+  const o = ac.createOscillator();
+  const g = ac.createGain();
+  o.type = 'sine';
+  o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(0.3, t0 + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(ac.destination);
+  o.start(t0); o.stop(t0 + dur + 0.02);
+}
+// scan complete: two quick descending tones
+function beepScanDone(){ beep(880, 0.2, 0); beep(660, 0.25, 0.18); _playAudio('scanDone'); }
+// save complete: one rising pair
+function beepSaved(){ beep(660, 0.15, 0); beep(990, 0.25, 0.14); _playAudio('saved'); }
+// error: low buzz
+function beepError(){ beep(200, 0.3, 0); beep(160, 0.45, 0.2); _playAudio('error'); }
+
+// ---- HTML5 <audio> fallback (often more reliable on iOS than Web Audio) ----
+// Generate a WAV blob for a sequence of [freq, duration, startOffset] tones.
+function _wavBlob(tones){
+  const rate = 44100;
+  const totalDur = Math.max(...tones.map(t => t[1] + t[2]));
+  const nSamples = Math.ceil(totalDur * rate);
+  const buf = new Float32Array(nSamples);
+  for(const [freq, dur, off] of tones){
+    const start = Math.floor(off * rate);
+    const len = Math.floor(dur * rate);
+    for(let i = 0; i < len; i++){
+      const t = i / rate;
+      // soft attack/release envelope
+      const env = Math.min(1, i / (rate * 0.01)) * Math.min(1, (len - i) / (rate * 0.03));
+      const idx = start + i;
+      if(idx < nSamples) buf[idx] += Math.sin(2 * Math.PI * freq * t) * env * 0.35;
+    }
+  }
+  // clip
+  for(let i = 0; i < nSamples; i++) buf[i] = Math.max(-1, Math.min(1, buf[i]));
+  // encode 16-bit PCM WAV
+  const bytes = new Uint8Array(44 + nSamples * 2);
+  const view = new DataView(bytes.buffer);
+  const setStr = (off, s) => { for(let i = 0; i < s.length; i++) bytes[off + i] = s.charCodeAt(i); };
+  setStr(0, 'RIFF'); view.setUint32(4, 36 + nSamples * 2, true); setStr(8, 'WAVE');
+  setStr(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true); view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true);
+  view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  setStr(36, 'data'); view.setUint32(40, nSamples * 2, true);
+  for(let i = 0; i < nSamples; i++){
+    const s = Math.max(-32768, Math.min(32767, Math.round(buf[i] * 32767)));
+    view.setInt16(44 + i * 2, s, true);
+  }
+  return URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+}
+const _audioUrls = {
+  scanDone: _wavBlob([[880, 0.2, 0], [660, 0.25, 0.18]]),
+  saved:    _wavBlob([[660, 0.15, 0], [990, 0.25, 0.14]]),
+  error:    _wavBlob([[200, 0.3, 0], [160, 0.45, 0.2]])
+};
+// Pre-create audio elements so they can be primed during a user gesture.
+const _audioEls = {};
+for(const k of Object.keys(_audioUrls)){
+  _audioEls[k] = new Audio(_audioUrls[k]);
+  _audioEls[k].preload = 'auto';
+  _audioEls[k].playsInline = true;
+}
+function _playAudio(kind){
+  const a = _audioEls[kind];
+  if(!a) return;
+  try{ a.currentTime = 0; }catch(e){}
+  a.play().catch(()=>{});
+}
+
+// Keep the AudioContext alive during long scans (iOS suspends it after ~30s
+// of silence). Play an inaudible pulse every 15s so the completion beep fires.
+let _keepAlive = null;
+function startAudioKeepAlive(){
+  stopAudioKeepAlive();
+  _keepAlive = setInterval(()=>{
+    const ac = actx();
+    if(!ac) return;
+    if(ac.state === 'suspended'){ ac.resume(); }
+    try{
+      const o = ac.createOscillator();
+      const g = ac.createGain();
+      g.gain.value = 0.0001;
+      o.connect(g).connect(ac.destination);
+      o.start(); o.stop(ac.currentTime + 0.01);
+    }catch(e){}
+  }, 15000);
+}
+function stopAudioKeepAlive(){
+  if(_keepAlive){ clearInterval(_keepAlive); _keepAlive = null; }
+}
+
+async function checkScanner(){
+  $('statustext').textContent = 'Checking scanner…';
+  $('dot').className = 'dot';
+  try{
+    const r = await fetch('/api/scanner').then(r => r.json());
+    if(r.ok){
+      $('dot').className = 'dot ok';
+      $('statustext').textContent = r.model;
+    }else{
+      $('dot').className = 'dot bad';
+      $('statustext').textContent = 'Scanner not found';
+    }
+  }catch(e){
+    $('dot').className = 'dot bad';
+    $('statustext').textContent = 'Scanner not found';
+  }
+}
+
+function showProgress(msg, pct){
+  $('progressCard').classList.remove('hidden');
+  $('progmsg').textContent = msg;
+  $('bar').style.width = (pct||0) + '%';
+  renderElapsed();
+}
+
+function startTimer(){
+  elapsed = 0;
+  clearInterval(timer);
+  timer = setInterval(()=>{ elapsed++; renderElapsed(); }, 1000);
+}
+function stopTimer(){ clearInterval(timer); }
+function renderElapsed(){
+  const m = String(Math.floor(elapsed/60)).padStart(2,'0');
+  const s = String(elapsed%60).padStart(2,'0');
+  const span = document.createElement('span');
+  span.style.marginLeft = 'auto';
+  span.style.opacity = '.7';
+  span.textContent = `${m}:${s}`;
+  const box = $('progmsg').parentElement;
+  box.querySelectorAll('span.clock').forEach(n=>n.remove());
+  span.className = 'clock';
+  box.appendChild(span);
+}
+
+async function startScan(){
+  const folder = $('folder').value.trim();
+  const preview = $('preview').checked;
+  if(!preview && !folder){ $('folder').focus(); return; }
+
+  // unlock audio on the user gesture so completion beeps can play later
+  unlockAudio();
+  startAudioKeepAlive();
+
+  $('scan').disabled = true;
+  $('resultsCard').classList.add('hidden');
+  $('spin').classList.remove('hidden');
+  showProgress('Starting…', 3);
+  startTimer();
+
+  try{
+    const res = await fetch('/api/scan', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({folder, dpi: Number($('dpi').value), preview})
+    }).then(r=>r.json());
+    if(!res.ok){
+      stopTimer(); stopAudioKeepAlive(); $('progmsg').textContent = res.error || 'Could not start the scan.';
+      $('spin').classList.add('hidden'); $('scan').disabled = false; return;
+    }
+    currentJobId = res.job_id;
+    poll(res.job_id, folder, preview);
+  }catch(e){
+    stopTimer(); stopAudioKeepAlive(); $('progmsg').textContent = 'Could not start the scan: ' + e;
+    $('spin').classList.add('hidden'); $('scan').disabled = false;
+  }
+}
+
+async function poll(jobId, folder, preview){
+  try{
+    const j = await fetch('/api/job/' + jobId).then(r=>r.json());
+    // While the scanner is physically scanning (progress <= 50), animate the
+    // bar toward 49% so it never looks frozen. The backend reports the real
+    // value once the scan data arrives.
+    let pct = j.progress;
+    if(j.state === 'running' && pct <= 50){
+      pct = Math.min(49, 8 + elapsed * 1.1);
+    }
+    showProgress(j.message, pct);
+    if(j.state === 'done'){
+      stopTimer(); stopAudioKeepAlive(); $('spin').classList.add('hidden'); $('scan').disabled = false;
+      $('progressCard').classList.add('hidden');
+      renderResults(j, folder, preview);
+      beepScanDone();
+      return;
+    }
+    if(j.state === 'error'){
+      stopTimer(); stopAudioKeepAlive(); $('spin').classList.add('hidden'); $('scan').disabled = false;
+      $('progressCard').classList.add('hidden');
+      banner('err', 'Scan failed: ' + j.message);
+      $('resultsCard').classList.remove('hidden');
+      $('resulttitle').textContent = ''; $('resultsub').textContent = ''; $('grid').innerHTML = '';
+      beepError();
+      return;
+    }
+  }catch(e){ /* keep polling */ }
+  setTimeout(()=>poll(jobId, folder, preview), 1000);
+}
+
+function banner(kind, text){
+  $('banner').innerHTML = text ? `<div class="banner ${kind}">${text}</div>` : '';
+}
+
+function renderResults(j, folder, preview){
+  $('resultsCard').classList.remove('hidden');
+  $('grid').innerHTML = '';
+  rotations = {};
+  if(j.warning){ banner('warn', j.warning); } else { banner('', ''); }
+
+  const n = j.results.length;
+  previewPhotoCount = n;
+  $('resulttitle').textContent = `${n} photo${n===1?'':'s'} found`;
+  $('resultsub').textContent = j.saved_dir
+    ? `saved to ${j.saved_dir}`
+    : 'preview only — use rotate, then Save below';
+
+  j.results.forEach(r=>{
+    rotations[r.index] = 0;
+    const tile = document.createElement('div');
+    tile.className = 'tile';
+    tile.innerHTML = `
+      <a class="img" href="/full/${currentJobId}/${r.index}">
+        <img src="/thumb/${currentJobId}/${r.index}" data-index="${r.index}" alt="${r.name}">
+      </a>
+      <div class="cap">${r.saved_as || r.name} · ${r.w}×${r.h}</div>
+      <div class="tile-actions">
+        <button class="rot-btn" data-index="${r.index}">↻ Rotate</button>
+      </div>`;
+    $('grid').appendChild(tile);
+  });
+
+  // show the save bar only for previews
+  if(preview){
+    $('savebar').classList.remove('hidden');
+    updateSavePrompt(n);
+    $('save').disabled = false;
+  }else{
+    $('savebar').classList.add('hidden');
+  }
+}
+
+function updateSavePrompt(count = previewPhotoCount){
+  const folder = $('folder').value.trim() || '(enter a folder name above)';
+  const destination = driveConfigured
+    ? `Google Drive/${folder}`
+    : `${localBaseDir.replace(/\/+$/, '')}/${folder}`;
+  $('savestatus').textContent = `Will save ${count} photo(s) to ${destination}`;
+}
+
+function openPhotoViewer(link){
+  const image = link.querySelector('img');
+  viewerReturnFocus = link;
+  previousBodyOverflow = document.body.style.overflow;
+  $('viewerImage').src = link.href;
+  $('viewerImage').alt = image ? image.alt : 'Scanned photo';
+  $('photoViewer').classList.remove('hidden');
+  $('photoViewer').setAttribute('aria-hidden', 'false');
+  document.body.style.overflow = 'hidden';
+  $('viewerBack').focus();
+}
+
+function closePhotoViewer(){
+  if($('photoViewer').classList.contains('hidden')) return;
+  $('photoViewer').classList.add('hidden');
+  $('photoViewer').setAttribute('aria-hidden', 'true');
+  $('viewerImage').removeAttribute('src');
+  document.body.style.overflow = previousBodyOverflow;
+  if(viewerReturnFocus) viewerReturnFocus.focus();
+}
+
+function rotatePhoto(index){
+  rotations[index] = ((rotations[index] || 0) + 90) % 360;
+  const deg = rotations[index];
+  const img = document.querySelector(`.tile img[data-index="${index}"]`);
+  if(img){
+    img.style.transform = `rotate(${deg}deg)`;
+    const a = img.closest('a');
+    if(a){ a.href = `/full/${currentJobId}/${index}?rot=${deg}`; }
+  }
+  const btn = document.querySelector(`.rot-btn[data-index="${index}"]`);
+  if(btn){ btn.classList.toggle('active', deg !== 0); btn.textContent = deg ? `↻ ${deg}°` : '↻ Rotate'; }
+}
+
+async function savePhotos(){
+  const folder = $('folder').value.trim();
+  if(!folder){ $('folder').focus(); banner('warn','Please enter a folder name above.'); return; }
+  $('save').disabled = true;
+  $('savestatus').innerHTML = 'Saving…';
+  try{
+    const res = await fetch('/api/save', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({job_id: currentJobId, folder, rotations})}).then(r=>r.json());
+    if(res.ok){
+      const msg = `Saved ${res.count} photo(s) to ${res.saved_dir}`;
+      banner('ok', msg);
+      $('savestatus').textContent = `${msg}: ${res.saved.join(', ')}`;
+      beepSaved();
+    }else{
+      banner('err', res.error || 'Could not save.');
+      $('savestatus').textContent = res.error || 'Could not save.';
+      $('save').disabled = false;
+      beepError();
+    }
+  }catch(e){
+    banner('err', 'Could not save: ' + e);
+    $('save').disabled = false;
+  }
+}
+
+document.addEventListener('click', e=>{
+  const photoLink = e.target.closest('a.img');
+  if(photoLink){
+    e.preventDefault();
+    openPhotoViewer(photoLink);
+    return;
+  }
+  if(e.target.matches('.rot-btn')){
+    e.preventDefault();
+    rotatePhoto(Number(e.target.dataset.index));
+  }
+});
+document.addEventListener('keydown', e=>{
+  if(e.key === 'Escape') closePhotoViewer();
+});
+$('viewerBack').addEventListener('click', closePhotoViewer);
+$('photoViewer').addEventListener('click', e=>{
+  if(e.target === $('photoViewer')) closePhotoViewer();
+});
+$('save').addEventListener('click', savePhotos);
+
+$('scan').addEventListener('click', startScan);
+$('folder').addEventListener('keydown', e=>{ if(e.key==='Enter') startScan(); });
+$('folder').addEventListener('input', ()=>{
+  if(!$('savebar').classList.contains('hidden')){
+    updateSavePrompt();
+  }
+});
+$('refresh').addEventListener('click', ()=>{ checkScanner(); unlockAudio(); beepSaved(); });
+$('gear').addEventListener('click', ()=> $('settings').classList.toggle('show'));
+// Fallback: unlock audio on the first tap anywhere (covers iOS home-screen apps)
+document.addEventListener('pointerdown', unlockAudio, { once: false });
+$('savesettings').addEventListener('click', async ()=>{
+  const res = await fetch('/api/config', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({host: $('host').value, base_dir: $('base').value})}).then(r=>r.json());
+  await fetch('/api/drive', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({drive_enabled: $('drive').checked, drive_folder_id: $('drivefolder').value})}).then(r=>r.json());
+  driveConfigured = $('drive').checked;
+  localBaseDir = $('base').value;
+  if(!$('savebar').classList.contains('hidden')) updateSavePrompt();
+  $('basedir').textContent = driveConfigured ? 'Google Drive' : $('base').value;
+  await refreshDriveStatus();
+  $('settings').classList.remove('show');
+  checkScanner();
+});
+
+async function refreshDriveStatus(){
+  try{
+    const r = await fetch('/api/drive').then(r=>r.json());
+    const el = $('drivestatus');
+    const setup = $('drivesetup');
+    if(r.enabled && r.configured && r.folder_id){
+      el.innerHTML = `<span style="color:var(--accent-2)">● Drive connected</span> — signed in as <b>${r.email}</b>, uploads to folder <code>${r.folder_id}</code>`;
+      setup.innerHTML = '';
+    }else if(r.enabled){
+      el.innerHTML = `<span style="color:var(--accent-2)">● Signed in</span> as <b>${r.email}</b> — paste the folder ID above and tick the checkbox.`;
+      setup.innerHTML = '';
+    }else{
+      el.innerHTML = `<span style="color:var(--danger)">● Not signed in.</span>`;
+      setup.innerHTML = `To enable Drive: create an <b>OAuth client ID</b> (type: Desktop app) at <a href="https://console.cloud.google.com/apis/credentials" target="_blank">console.cloud.google.com</a>, download its JSON, save it as <code>oauth_credentials.json</code> in the photo-scanner folder, then run <code>setup_drive.command</code> once to sign in.`;
+    }
+  }catch(e){}
+}
+refreshDriveStatus();
+
+checkScanner();
+</script>
+</body>
+</html>
