@@ -77,9 +77,40 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
 .empty-state { position:absolute; inset:0; display:flex; justify-content:center; align-items:center; text-align:center; padding:20px; color:var(--muted); }
 .battery-summary { margin-top:12px; padding-top:10px; border-top:1px solid var(--border); color:var(--muted); font-size:12.5px; }
 .log { padding:12px 15px; color:var(--muted); font:12px/1.6 ui-monospace,Menlo,monospace; max-height:150px; overflow:auto; }
+.advanced-settings { margin-top:12px; }
+.advanced-settings>summary { cursor:pointer; color:var(--muted); font-size:12px; }
+.advanced-settings .field { margin-top:10px; max-width:520px; }
+.date-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
 .hidden { display:none !important; }
 @media(max-width:850px) { .chart-row { grid-template-columns:1fr; } }
-@media(max-width:520px) { .wrap { padding:12px 12px 40px; } .chart-holder { height:300px; } }
+@media(max-width:520px) {
+  .wrap { padding:8px 10px 28px; }
+  .brand-bar { padding:4px 0 8px; }
+  .brand-bar .subtle,.topbar .sub { display:none; }
+  .topbar { gap:8px; padding:4px 0 10px; }
+  .topbar h1 { font-size:19px; }
+  .topbar .spacer { display:none; }
+  .topbar .project-chip { margin-left:auto; }
+  .card,.panel { margin-bottom:10px; }
+  .panel>summary { padding:11px 13px; gap:7px; }
+  .panel-body { padding:4px 13px 13px; }
+  .card-body { padding:11px 13px 13px; }
+  .field-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .date-grid { gap:8px; }
+  .field { min-width:0; gap:4px; }
+  input[type="text"],input[type="password"],input[type="number"],input[type="date"],input[type="time"] {
+    min-width:0; padding:8px 7px; font-size:12.5px;
+  }
+  .actions { gap:8px; margin-top:11px; }
+  .btn,.icon-btn { padding:8px 11px; }
+  .kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-bottom:10px; }
+  .kpi { padding:11px 12px; }
+  .kpi-value { font-size:21px; }
+  .chart-card { padding:12px 13px 14px; }
+  .chart-holder { height:280px; }
+  .chart-holder.short { height:210px; }
+  .battery-summary { margin-top:8px; padding-top:8px; }
+}
 </style>
 </head>
 <body>
@@ -101,16 +132,17 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
   <details class="panel" id="connectionPanel" open>
     <summary><span class="panel-title">Project connection</span><span class="panel-sub">Your project key is stored only in this browser.</span></summary>
     <div class="panel-body">
-      <div class="field-grid">
+      <label class="field" style="max-width:520px"><span class="label">Project key</span>
+        <input id="projectToken" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the project key from your installer">
+        <span class="hint">Never include your key in a URL or share it publicly.</span>
+      </label>
+      <details class="advanced-settings">
+        <summary>Advanced connection settings</summary>
         <label class="field"><span class="label">Dashboard API URL</span>
-          <input id="apiBase" type="text" inputmode="url" autocomplete="url" placeholder="https://energy-dashboard-708.pages.dev">
-          <span class="hint">The Cloudflare Pages URL where the dashboard API is deployed.</span>
+          <input id="apiBase" type="url" inputmode="url" autocomplete="url" placeholder="https://energy-dashboard-708.pages.dev">
+          <span class="hint">Only change this if your installer gave you a different API address.</span>
         </label>
-        <label class="field"><span class="label">Project key</span>
-          <input id="projectToken" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the project key from your installer">
-          <span class="hint">Never include your key in a URL or share it publicly.</span>
-        </label>
-      </div>
+      </details>
       <div class="actions">
         <button class="btn btn-primary" id="connectBtn" type="button">Connect</button>
         <button class="btn btn-secondary hidden" id="disconnectBtn" type="button">Forget this project</button>
@@ -162,7 +194,7 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
   <section class="card">
     <div class="card-body">
       <div class="group-title">Date range</div>
-      <div class="field-grid">
+      <div class="date-grid">
         <label class="field"><span class="label">Start date</span><input id="startDate" type="date"></label>
         <label class="field"><span class="label">End date</span><input id="endDate" type="date"></label>
       </div>
@@ -202,6 +234,7 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
   'use strict';
   const STORAGE_KEY = 'energyDashboard.connection.v1';
   const THEME_KEY = 'energyDashboard.theme';
+  const DEFAULT_API_BASE = 'https://energy-dashboard-708.pages.dev';
   const COLORS = { standard:'#ec0f9a', homeLow:'#06b6d4', battery:'#10b981', ev:'#6366f1', export:'#f59e0b' };
   const $ = (id) => document.getElementById(id);
   let apiBase = '';
@@ -332,9 +365,11 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
       saveConnection();
       setStatus('connectionStatus', `Connected${project.name ? ` to ${project.name}` : ''}.`, 'ok');
       addLog('Project connection verified.', 'ok');
+      $('connectionPanel').open = false;
       if (autoFetch) await fetchUsage();
     } catch (error) {
       project = null;
+      $('connectionPanel').open = true;
       $('fetchBtn').disabled = true;
       $('results').classList.add('hidden');
       $('projectState').textContent = 'Not connected';
@@ -582,14 +617,18 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
     $('batteryEmpty').classList.toggle('hidden', hasData);
     if (batteryChart) batteryChart.destroy();
     if (typeof Chart !== 'undefined' && hasData) {
-      const useCapacity = capacity > 0 && discharge != null;
+      const hasUsage = discharge != null;
+      const labels = hasUsage ? ['Capacity', 'Used today'] : ['Charge today'];
+      const values = hasUsage ? [capacity, used] : [charge || 0];
+      const colors = hasUsage ? [COLORS.battery, COLORS.export] : [COLORS.battery];
       batteryChart = new Chart($('batteryChart'), {
         type:'bar',
-        data:{ labels:[useCapacity ? ['Capacity','Used today'] : ['Today']], datasets:[
-          { label: useCapacity ? 'Capacity' : 'Charge', data:[useCapacity ? capacity : (charge || 0)], backgroundColor:COLORS.battery },
-          { label: useCapacity ? 'Used today' : 'Discharge', data:[useCapacity ? used : (discharge || 0)], backgroundColor:COLORS.export }
-        ] },
-        options:{ responsive:true, maintainAspectRatio:false, scales:{ y:{ beginAtZero:true, title:{ display:true, text:'kWh' } } } }
+        data:{ labels, datasets:[{ label:'kWh', data:values, backgroundColor:colors }] },
+        options:{
+          responsive:true, maintainAspectRatio:false,
+          plugins:{ legend:{ display:false } },
+          scales:{ x:{ grid:{ display:false } }, y:{ beginAtZero:true, title:{ display:true, text:'kWh' } } }
+        }
       });
     }
     const socText = soc != null ? `${soc}% state of charge` : 'State of charge unavailable';
@@ -679,7 +718,7 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
     $('batteryActiveFrom').value = '';
     let stored = {};
     try { stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch { /* ignore invalid local data */ }
-    apiBase = stored.apiBase || 'https://energy-dashboard-708.pages.dev';
+    apiBase = stored.apiBase || DEFAULT_API_BASE;
     token = stored.token || '';
     $('apiBase').value = apiBase;
     $('projectToken').value = token;
