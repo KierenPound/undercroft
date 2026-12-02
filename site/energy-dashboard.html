@@ -178,9 +178,11 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
       <div class="field-grid">
         <label class="field"><span class="label">Off-peak starts</span><input id="offPeakStart" type="time" value="23:30"></label>
         <label class="field"><span class="label">Off-peak ends</span><input id="offPeakEnd" type="time" value="05:30"></label>
-        <label class="field"><span class="label">Home base load (kWh per half-hour)</span><input id="baseLoad" type="number" min="0" step="0.01" value="0.25"></label>
-        <label class="field"><span class="label">Battery minimum slot (kWh)</span><input id="batteryThreshold" type="number" min="0" step="0.1" value="2"></label>
-        <label class="field"><span class="label">Battery capacity (kWh)</span><input id="batteryCapacity" type="number" min="0" step="0.1" value="10"></label>
+        <label class="field"><span class="label">Home base load (kWh per half-hour)</span><input id="baseLoad" type="number" min="0" step="0.01" value="0.2"><span class="hint">0.20 kWh represents a 0.4 kW average baseload.</span></label>
+        <label class="field"><span class="label">Battery full-rate threshold (kWh)</span><input id="batteryFullRateThreshold" type="number" min="0" step="0.1" value="1.4"></label>
+        <label class="field"><span class="label">Battery taper minimum (kWh)</span><input id="batteryTaperThreshold" type="number" min="0" step="0.05" value="0.2"></label>
+        <label class="field"><span class="label">Maximum battery charge rate (kW)</span><input id="batteryMaxChargeKw" type="number" min="0" step="0.1" value="3.68"></label>
+        <label class="field"><span class="label">Battery capacity (kWh)</span><input id="batteryCapacity" type="number" min="0" step="0.1" value="18.8"></label>
         <label class="field"><span class="label">Battery installed from</span><input id="batteryActiveFrom" type="date"></label>
       </div>
       <div class="actions">
@@ -213,7 +215,7 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
         <div class="chart-holder"><canvas id="usageChart"></canvas><div class="empty-state" id="usageEmpty">Fetch usage to build the chart.</div></div>
       </section>
       <section class="card chart-card">
-        <div class="chart-head"><h2>Battery today</h2><span class="meta">Capacity · used today</span></div>
+        <div class="chart-head"><h2>Battery today</h2><span class="meta" id="batteryChartMeta">Battery energy today</span></div>
         <div class="chart-holder short"><canvas id="batteryChart"></canvas><div class="empty-state" id="batteryEmpty">No battery reading yet.</div></div>
         <div class="battery-summary" id="batterySummary">Battery data will appear after a successful fetch.</div>
       </section>
@@ -247,6 +249,12 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : fallback;
   };
+  const nullableNum = (value) => {
+    if (value === null || value === undefined || value === '') return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
   const fmt = (value) => num(value).toFixed(2);
   const fmtMoney = (value) => `£${num(value).toFixed(2)}`;
   const setStatus = (id, message, kind = '') => {
@@ -323,9 +331,11 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
     return {
       offPeakStart:$('offPeakStart').value || '23:30',
       offPeakEnd:$('offPeakEnd').value || '05:30',
-      baseLoad:num($('baseLoad').value, .25),
-      batteryThreshold:num($('batteryThreshold').value, 2),
-      batteryCapacity:num($('batteryCapacity').value, 10),
+      baseLoad:num($('baseLoad').value, .2),
+      batteryFullRateThreshold:num($('batteryFullRateThreshold').value, 1.4),
+      batteryTaperThreshold:num($('batteryTaperThreshold').value, .2),
+      batteryMaxChargeKw:num($('batteryMaxChargeKw').value, 3.68),
+      batteryCapacity:num($('batteryCapacity').value, 18.8),
       batteryActiveFrom:$('batteryActiveFrom').value || ''
     };
   }
@@ -384,7 +394,8 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
     return labels.map(([key,label]) => `${label}: ${providers[key]?.configured ? 'configured' : 'not configured'}`).join(' · ');
   }
   function applyProjectSettings(settings) {
-    for (const key of ['offPeakStart','offPeakEnd','baseLoad','batteryThreshold','batteryCapacity','batteryActiveFrom']) {
+    for (const key of ['offPeakStart','offPeakEnd','baseLoad','batteryFullRateThreshold','batteryTaperThreshold',
+      'batteryMaxChargeKw','batteryCapacity','batteryActiveFrom']) {
       if (settings[key] !== undefined && $(key)) $(key).value = settings[key];
     }
   }
@@ -458,6 +469,7 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
   function aggregate(payload, settings, startDate, endDate) {
     const energy = payload.data?.energy || {};
     const ev = payload.data?.ev || {};
+    const battery = payload.data?.battery || {};
     const rates = energy.rates || {};
     const evBySlot = new Map();
     for (const row of ev.intervals || []) {
@@ -469,8 +481,18 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
     const standardRates = rates.standard || [];
     const nightRates = rates.night || [];
     const activeFrom = settings.batteryActiveFrom;
+    const baseLoad = Math.max(0, num(settings.baseLoad, .2));
+    const fullRateThreshold = Math.max(0, num(settings.batteryFullRateThreshold, 1.4));
+    const taperThreshold = Math.max(0, num(settings.batteryTaperThreshold, .2));
+    const maxSlotKwh = Math.max(0, num(settings.batteryMaxChargeKw, 3.68)) / 2;
+    const capacity = Math.max(0, num(settings.batteryCapacity, 18.8));
     const measuredDays = new Set();
-    for (const row of energy.intervals || []) {
+    const energyRows = [...(energy.intervals || [])]
+      .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+    let previousOffPeakSlot = null;
+    let chargeSessionDate = null;
+    let chargeSessionKwh = 0;
+    for (const row of energyRows) {
       const instant = Date.parse(row.start);
       if (!Number.isFinite(instant)) continue;
       const local = ukParts(instant);
@@ -482,36 +504,63 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
       const standardRate = rateAt(standardRates, instant) || rateAt(nightRates, instant);
       const offPeakRate = rateAt(nightRates, instant) || rateAt(standardRates, instant);
       day.importKwh += kwh;
+      const evKwh = Math.min(kwh, evBySlot.get(halfHourKey(row.start)) || 0);
       if (!offPeak) {
-        day.standardKwh += kwh;
+        day.standardKwh += kwh - evKwh;
+        day.evKwh += evKwh;
         day.standardCost += kwh * standardRate / 100;
         day.importCost += kwh * standardRate / 100;
+        previousOffPeakSlot = null;
         continue;
       }
-      const homeBase = Math.min(kwh, Math.max(0, settings.baseLoad));
-      let remaining = kwh - homeBase;
-      const evKwh = Math.min(remaining, evBySlot.get(halfHourKey(row.start)) || 0);
-      remaining -= evKwh;
+      const offPeakStart = toMinutes(settings.offPeakStart || '23:30');
+      const offPeakEnd = toMinutes(settings.offPeakEnd || '05:30');
+      const chargeSession = offPeakStart > offPeakEnd && local.minutes < offPeakEnd
+        ? shiftDate(local.date, -1)
+        : local.date;
+      if (chargeSession !== chargeSessionDate) {
+        chargeSessionDate = chargeSession;
+        chargeSessionKwh = 0;
+      }
       const batteryActive = !activeFrom || local.date >= activeFrom;
-      const batteryKwh = batteryActive && remaining >= settings.batteryThreshold ? remaining : 0;
-      const homeLowKwh = homeBase + remaining - batteryKwh;
+      const netRemainder = Math.max(0, kwh - evKwh - baseLoad);
+      const fullRate = netRemainder > fullRateThreshold;
+      const isConsecutive = previousOffPeakSlot
+        && instant - previousOffPeakSlot.instant === 30 * 60 * 1000;
+      let batteryCandidate = 0;
+      if (batteryActive && fullRate) {
+        batteryCandidate = Math.min(maxSlotKwh, netRemainder);
+      } else if (batteryActive && isConsecutive && previousOffPeakSlot.fullRate
+        && netRemainder > taperThreshold && netRemainder <= fullRateThreshold) {
+        batteryCandidate = netRemainder;
+      }
+      // Limit inferred charging in this overnight session to usable capacity.
+      const batteryRoom = Math.max(0, capacity - chargeSessionKwh);
+      const batteryKwh = Math.min(batteryCandidate, batteryRoom);
+      const homeLowKwh = Math.max(0, kwh - evKwh - batteryKwh);
       day.homeLowKwh += homeLowKwh;
       day.evKwh += evKwh;
       day.batteryKwh += batteryKwh;
+      chargeSessionKwh += batteryKwh;
       day.offPeakCost += kwh * offPeakRate / 100;
       day.importCost += kwh * offPeakRate / 100;
       day.batterySavings += batteryKwh * Math.max(0, standardRate - offPeakRate) / 100;
+      previousOffPeakSlot = { instant, fullRate: batteryActive && fullRate };
     }
     // Days Octopus has not published yet (it lags ~1-2 days): estimate from the
     // near-real-time myenergi (EV) and Hanchu (battery) readings rather than
     // showing nothing. Hanchu only exposes today's counters, so battery charge is
     // only added for the current day.
-    const battery = payload.data?.battery || {};
-    const batteryDate = battery.updated ? ukParts(Date.parse(battery.updated)).date : null;
+    const batteryUpdated = Date.parse(battery.updated || '');
+    const batteryDate = Number.isFinite(batteryUpdated) ? ukParts(batteryUpdated).date : null;
+    const actualBatteryCharge = nullableNum(battery.chargeTodayKwh);
     for (const [date, day] of days) {
       if (measuredDays.has(date)) continue;
       const base = Date.parse(ukMidnightIso(date));
-      const batteryKwh = date === batteryDate ? Math.max(0, num(battery.chargeTodayKwh)) : 0;
+      const batteryActive = !activeFrom || date >= activeFrom;
+      const batteryKwh = batteryActive && date === batteryDate && actualBatteryCharge !== null
+        ? Math.max(0, actualBatteryCharge)
+        : 0;
       const offSlots = [];
       for (let slot = 0; slot < 48; slot += 1) if (isOffPeak(slot * 30, settings)) offSlots.push(slot);
       const batteryPerSlot = offSlots.length ? batteryKwh / offSlots.length : 0;
@@ -542,7 +591,7 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
       }
       if (day.importKwh > 0) day.estimated = true;
     }
-    return { daily:[...days.values()], energy, battery:payload.data?.battery, errors:['energy','battery','ev']
+    return { daily:[...days.values()], energy, battery, errors:['energy','battery','ev']
       .filter((key) => payload.data?.[key]?.error).map((key) => `${key}: ${payload.data[key].error}`) };
   }
   function kpi(label, value, color, note = '') {
@@ -584,7 +633,7 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
       ['Total import',totals[0],COLORS.standard],
       ['Peak / standard',totals[1],COLORS.standard],
       ['Home low',totals[2],COLORS.homeLow],
-      ['Hanchu battery (estimated)',totals[3],COLORS.battery],
+      ['Hanchu battery charge',totals[3],COLORS.battery],
       ['EV charging',totals[4],COLORS.ev]
     ];
     $('kpiGrid').replaceChildren(...items.map((item) => kpi(...item)));
@@ -600,7 +649,7 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
         datasets:[
           { label:'Peak / standard', data:daily.map((day) => day.standardKwh), backgroundColor:COLORS.standard, stack:'import' },
           { label:'Home low', data:daily.map((day) => day.homeLowKwh), backgroundColor:COLORS.homeLow, stack:'import' },
-          { label:'Hanchu battery (estimated)', data:daily.map((day) => day.batteryKwh), backgroundColor:COLORS.battery, stack:'import' },
+          { label:'Hanchu battery charge', data:daily.map((day) => day.batteryKwh), backgroundColor:COLORS.battery, stack:'import' },
           { label:'EV charging', data:daily.map((day) => day.evKwh), backgroundColor:COLORS.ev, stack:'import' }
         ]
       },
@@ -608,19 +657,40 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
     });
   }
   function renderBattery(battery) {
-    const capacity = num(getSettings().batteryCapacity, 10);
-    const charge = Number.isFinite(Number(battery?.chargeTodayKwh)) ? num(battery.chargeTodayKwh) : null;
-    const discharge = Number.isFinite(Number(battery?.dischargeTodayKwh)) ? num(battery.dischargeTodayKwh) : null;
-    const soc = battery?.soc != null && Number.isFinite(Number(battery.soc)) ? num(battery.soc) : null;
-    const used = discharge ?? 0;
-    const hasData = (capacity > 0 && used > 0) || charge !== null || discharge !== null;
+    const capacity = Math.max(0, num(getSettings().batteryCapacity, 18.8));
+    const charge = nullableNum(battery?.chargeTodayKwh);
+    const discharge = nullableNum(battery?.dischargeTodayKwh);
+    const rawSoc = nullableNum(battery?.soc);
+    const soc = rawSoc === null ? null : clamp(rawSoc, 0, 100);
+    const remaining = soc === null ? null : capacity * soc / 100;
+    const startOfDay = remaining !== null && charge !== null && discharge !== null
+      ? clamp(remaining + discharge - charge, 0, capacity)
+      : null;
+    const hasData = remaining !== null || charge !== null || discharge !== null;
     $('batteryEmpty').classList.toggle('hidden', hasData);
     if (batteryChart) batteryChart.destroy();
+    let labels = [];
+    let values = [];
+    let colors = [];
+    if (startOfDay !== null) {
+      labels = ['Start of day', 'Remaining now'];
+      values = [startOfDay, remaining];
+      colors = [COLORS.export, COLORS.battery];
+      $('batteryChartMeta').textContent = 'Start of day · remaining now';
+    } else if (remaining !== null) {
+      labels = ['Capacity', 'Remaining now'];
+      values = [capacity, remaining];
+      colors = [COLORS.export, COLORS.battery];
+      $('batteryChartMeta').textContent = 'Capacity · remaining now';
+    } else if (charge !== null || discharge !== null) {
+      labels = ['Charged today', 'Discharged today'];
+      values = [charge ?? 0, discharge ?? 0];
+      colors = [COLORS.battery, COLORS.export];
+      $('batteryChartMeta').textContent = 'Hanchu daily counters';
+    } else {
+      $('batteryChartMeta').textContent = 'Battery energy today';
+    }
     if (typeof Chart !== 'undefined' && hasData) {
-      const hasUsage = discharge != null;
-      const labels = hasUsage ? ['Capacity', 'Used today'] : ['Charge today'];
-      const values = hasUsage ? [capacity, used] : [charge || 0];
-      const colors = hasUsage ? [COLORS.battery, COLORS.export] : [COLORS.battery];
       batteryChart = new Chart($('batteryChart'), {
         type:'bar',
         data:{ labels, datasets:[{ label:'kWh', data:values, backgroundColor:colors }] },
@@ -631,12 +701,25 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
         }
       });
     }
-    const socText = soc != null ? `${soc}% state of charge` : 'State of charge unavailable';
     const power = battery?.batteryPowerW != null && Number.isFinite(Number(battery.batteryPowerW))
       ? ` · ${fmt(battery.batteryPowerW)} W` : '';
-    $('batterySummary').textContent = battery
-      ? `${socText}${power}. Capacity ${fmt(capacity)} kWh; used ${used} kWh today.`
-      : 'No battery provider is configured or the latest reading is unavailable.';
+    if (!battery) {
+      $('batterySummary').textContent = 'No battery provider is configured or the latest reading is unavailable.';
+      return;
+    }
+    const summary = [];
+    if (remaining !== null) {
+      summary.push(`${soc}% state of charge · ${fmt(remaining)} kWh remaining of ${fmt(capacity)} kWh`);
+    } else {
+      summary.push('Current state of charge unavailable, so remaining energy cannot be calculated.');
+    }
+    if (startOfDay !== null) {
+      summary.push(`Start of day approximately ${fmt(startOfDay)} kWh (remaining + discharged − charged).`);
+    }
+    if (charge !== null || discharge !== null) {
+      summary.push(`Today: charged ${charge === null ? 'unavailable' : `${fmt(charge)} kWh`}; discharged ${discharge === null ? 'unavailable' : `${fmt(discharge)} kWh`}.`);
+    }
+    $('batterySummary').textContent = `${summary.join(' ')}${power}`;
   }
   function renderCosts(daily, energy) {
     const total = (key) => daily.reduce((sum, day) => sum + day[key], 0);
@@ -648,7 +731,10 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
     $('costGrid').replaceChildren(...cards);
     const rateAvailable = (energy.rates?.standard || []).length || (energy.rates?.night || []).length;
     const rateNote = rateAvailable ? 'kWh per UK calendar day · tariff costs estimated from API rates' : 'kWh per UK calendar day · add a tariff code to estimate costs';
-    $('chartMeta').textContent = daily.some((day) => day.estimated) ? `${rateNote} · recent days estimated from Zappi + Hanchu` : rateNote;
+    const batteryNote = 'Hanchu history inferred from Octopus; today counter used if Octopus history is missing';
+    $('chartMeta').textContent = daily.some((day) => day.estimated)
+      ? `${rateNote} · recent import estimated from Zappi + Hanchu · ${batteryNote}`
+      : `${rateNote} · ${batteryNote}`;
   }
   function renderSavings(daily) {
     const batteryKwh = daily.reduce((sum, day) => sum + day.batteryKwh, 0);
