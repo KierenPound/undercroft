@@ -418,7 +418,7 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
   }
   function emptyDay(date) {
     return { date, importKwh:0, standardKwh:0, homeLowKwh:0, batteryKwh:0, evKwh:0,
-      standardCost:0, offPeakCost:0, importCost:0, batterySavings:0 };
+      standardCost:0, offPeakCost:0, importCost:0, batterySavings:0, estimated:false };
   }
   function aggregate(payload, settings, startDate, endDate) {
     const energy = payload.data?.energy || {};
@@ -434,12 +434,14 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
     const standardRates = rates.standard || [];
     const nightRates = rates.night || [];
     const activeFrom = settings.batteryActiveFrom;
+    const measuredDays = new Set();
     for (const row of energy.intervals || []) {
       const instant = Date.parse(row.start);
       if (!Number.isFinite(instant)) continue;
       const local = ukParts(instant);
       const day = days.get(local.date);
       if (!day) continue;
+      measuredDays.add(local.date);
       const kwh = Math.max(0, num(row.kwh));
       const offPeak = isOffPeak(local.minutes, settings);
       const standardRate = rateAt(standardRates, instant) || rateAt(nightRates, instant);
@@ -464,6 +466,46 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
       day.offPeakCost += kwh * offPeakRate / 100;
       day.importCost += kwh * offPeakRate / 100;
       day.batterySavings += batteryKwh * Math.max(0, standardRate - offPeakRate) / 100;
+    }
+    // Days Octopus has not published yet (it lags ~1-2 days): estimate from the
+    // near-real-time myenergi (EV) and Hanchu (battery) readings rather than
+    // showing nothing. Hanchu only exposes today's counters, so battery charge is
+    // only added for the current day.
+    const battery = payload.data?.battery || {};
+    const batteryDate = battery.updated ? ukParts(Date.parse(battery.updated)).date : null;
+    for (const [date, day] of days) {
+      if (measuredDays.has(date)) continue;
+      const base = Date.parse(ukMidnightIso(date));
+      const batteryKwh = date === batteryDate ? Math.max(0, num(battery.chargeTodayKwh)) : 0;
+      const offSlots = [];
+      for (let slot = 0; slot < 48; slot += 1) if (isOffPeak(slot * 30, settings)) offSlots.push(slot);
+      const batteryPerSlot = offSlots.length ? batteryKwh / offSlots.length : 0;
+      for (let slot = 0; slot < 48; slot += 1) {
+        const minutes = slot * 30;
+        const hour = Math.floor(minutes / 60);
+        const key = `${date}T${String(hour).padStart(2, '0')}:${minutes % 60 ? '30' : '00'}`;
+        const evSlot = evBySlot.get(key) || 0;
+        const offPeak = isOffPeak(minutes, settings);
+        const bat = offPeak ? batteryPerSlot : 0;
+        const instant = base + minutes * 60000;
+        const standardRate = rateAt(standardRates, instant) || rateAt(nightRates, instant);
+        const offPeakRate = rateAt(nightRates, instant) || rateAt(standardRates, instant);
+        const total = evSlot + bat;
+        if (total <= 0) continue;
+        day.importKwh += total;
+        if (offPeak) {
+          day.evKwh += evSlot;
+          day.batteryKwh += bat;
+          day.offPeakCost += total * offPeakRate / 100;
+          day.importCost += total * offPeakRate / 100;
+          day.batterySavings += bat * Math.max(0, standardRate - offPeakRate) / 100;
+        } else {
+          day.standardKwh += evSlot;
+          day.standardCost += total * standardRate / 100;
+          day.importCost += total * standardRate / 100;
+        }
+      }
+      if (day.importKwh > 0) day.estimated = true;
     }
     return { daily:[...days.values()], energy, battery:payload.data?.battery, errors:['energy','battery','ev']
       .filter((key) => payload.data?.[key]?.error).map((key) => `${key}: ${payload.data[key].error}`) };
@@ -514,6 +556,9 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
   }
   function renderUsageChart(daily) {
     $('usageEmpty').classList.toggle('hidden', daily.some((day) => day.importKwh > 0));
+    $('chartMeta').textContent = daily.some((day) => day.estimated)
+      ? 'kWh per UK calendar day · recent days estimated from Zappi + Hanchu'
+      : 'kWh per UK calendar day';
     if (usageChart) usageChart.destroy();
     if (typeof Chart === 'undefined' || !daily.length) return;
     usageChart = new Chart($('usageChart'), {
@@ -631,7 +676,7 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
   }
   function init() {
     const today = ukDate();
-    $('endDate').value = shiftDate(today, -2);
+    $('endDate').value = today;
     $('startDate').value = shiftDate(today, -8);
     $('batteryActiveFrom').value = '';
     let stored = {};

@@ -80,8 +80,12 @@ export async function fetchConsumption({ apiKey, mpan, serial, fromIso, toIso })
 }
 
 /**
- * Fetch standard (peak/day) and night (off-peak) unit rates for a tariff.
- * Single-rate tariffs have no night rates; that 404 is tolerated.
+ * Fetch standard (day/peak) and off-peak unit rates for a tariff.
+ *
+ * Dual-rate tariffs (Go, Intelligent Go, Economy 7) expose the peak rate as
+ * "day-unit-rates" and the off-peak rate as "night-unit-rates"; single-rate
+ * tariffs use "standard-unit-rates". Try day first, fall back to standard, and
+ * tolerate a missing endpoint (404) for any of them.
  * @param {{apiKey: string, productCode: string, tariffCode: string, fromIso: string, toIso: string}} args
  * @returns {Promise<{standard: object[], night: object[]}>}
  */
@@ -90,14 +94,26 @@ export async function fetchRates({ apiKey, productCode, tariffCode, fromIso, toI
     `/electricity-tariffs/${encodeURIComponent(tariffCode)}`;
   const params = new URLSearchParams({ period_from: fromIso, period_to: toIso, page_size: '1500' });
 
-  const standard = await fetchRatePage(`${base}/standard-unit-rates/?${params}`, apiKey);
-  let night = [];
-  try {
-    night = await fetchRatePage(`${base}/night-unit-rates/?${params}`, apiKey);
-  } catch (err) {
-    if (err.status !== 404) throw err;
+  let standard = await fetchRatePageOptional(`${base}/day-unit-rates/?${params}`, apiKey);
+  if (!standard || !standard.length) {
+    standard = (await fetchRatePageOptional(`${base}/standard-unit-rates/?${params}`, apiKey)) || [];
   }
+  const night = (await fetchRatePageOptional(`${base}/night-unit-rates/?${params}`, apiKey)) || [];
   return { standard, night };
+}
+
+/**
+ * @param {string} url
+ * @param {string} apiKey
+ * @returns {Promise<object[] | null>} Rates, or null when the endpoint is absent (404).
+ */
+async function fetchRatePageOptional(url, apiKey) {
+  try {
+    return await fetchRatePage(url, apiKey);
+  } catch (err) {
+    if (err.status === 404) return null;
+    throw err;
+  }
 }
 
 /**
