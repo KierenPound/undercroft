@@ -24,8 +24,8 @@ src/
     registry.js       id → adapter lookup
   lib/                crypto, digest, md5, http, supabase, session, providers, auth
 test/                 node --test suites
-public/               Cloudflare Pages output for the API project
-../site/energy-dashboard.html  customer page, deployed with the main site
+public/               Cloudflare Pages output: a redirect to the customer page
+../site/energy-dashboard.html  the customer page (undercroftvault.com/energy-dashboard)
 ```
 
 ## Adding a provider
@@ -60,8 +60,9 @@ npm test
 
 4. **Run locally**: `npm run dev`
 
-The customer page is [../site/energy-dashboard.html](../site/energy-dashboard.html).
-It defaults to `https://energy-dashboard.pages.dev` as the API URL; change that
+The customer page is [../site/energy-dashboard.html](../site/energy-dashboard.html),
+served at `undercroftvault.com/energy-dashboard`. It defaults to
+`https://energy-dashboard-708.pages.dev` as the API URL; change that
 in the page's connection panel if the Pages project uses a different hostname.
 The page stores only the API URL and project token in `localStorage`. Provider
 credentials are sent to `/api/project` and encrypted by the Worker before they

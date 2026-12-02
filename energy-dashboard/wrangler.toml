@@ -1,7 +1,8 @@
 # Cloudflare Pages project for the energy dashboard.
 #
-# The static page (P2: energy-dashboard.html) is served from ./public; the API
-# lives in ./functions and is bundled automatically.
+# The static content (./public) is just a redirect to the customer page at
+# undercroftvault.com/energy-dashboard (see ../site/energy-dashboard.html); the
+# API lives in ./functions and is bundled automatically.
 #
 # Secrets are NOT stored here. Set them once with:
 #   npx wrangler pages secret put SUPABASE_URL --project-name energy-dashboard
