@@ -663,25 +663,17 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
     const rawSoc = nullableNum(battery?.soc);
     const soc = rawSoc === null ? null : clamp(rawSoc, 0, 100);
     const remaining = soc === null ? null : capacity * soc / 100;
-    const startOfDay = remaining !== null && charge !== null && discharge !== null
-      ? clamp(remaining + discharge - charge, 0, capacity)
-      : null;
     const hasData = remaining !== null || charge !== null || discharge !== null;
     $('batteryEmpty').classList.toggle('hidden', hasData);
     if (batteryChart) batteryChart.destroy();
     let labels = [];
     let values = [];
     let colors = [];
-    if (startOfDay !== null) {
-      labels = ['Start of day', 'Remaining now'];
-      values = [startOfDay, remaining];
-      colors = [COLORS.export, COLORS.battery];
-      $('batteryChartMeta').textContent = 'Start of day · remaining now';
-    } else if (remaining !== null) {
-      labels = ['Capacity', 'Remaining now'];
+    if (remaining !== null) {
+      labels = ['Full capacity', `Remaining now (${soc}%)`];
       values = [capacity, remaining];
       colors = [COLORS.export, COLORS.battery];
-      $('batteryChartMeta').textContent = 'Capacity · remaining now';
+      $('batteryChartMeta').textContent = 'Battery capacity · energy left in the tank';
     } else if (charge !== null || discharge !== null) {
       labels = ['Charged today', 'Discharged today'];
       values = [charge ?? 0, discharge ?? 0];
@@ -709,12 +701,9 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
     }
     const summary = [];
     if (remaining !== null) {
-      summary.push(`${soc}% state of charge · ${fmt(remaining)} kWh remaining of ${fmt(capacity)} kWh`);
+      summary.push(`${soc}% remaining · ${fmt(remaining)} kWh left in the ${fmt(capacity)} kWh battery`);
     } else {
       summary.push('Current state of charge unavailable, so remaining energy cannot be calculated.');
-    }
-    if (startOfDay !== null) {
-      summary.push(`Start of day approximately ${fmt(startOfDay)} kWh (remaining + discharged − charged).`);
     }
     if (charge !== null || discharge !== null) {
       summary.push(`Today: charged ${charge === null ? 'unavailable' : `${fmt(charge)} kWh`}; discharged ${discharge === null ? 'unavailable' : `${fmt(discharge)} kWh`}.`);
