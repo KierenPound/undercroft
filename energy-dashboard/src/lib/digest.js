@@ -55,6 +55,52 @@ export function digestAuthHeader({ username, password, method, uri, challenge, c
 }
 
 /**
+ * Probe a URL to obtain the server's digest challenge.
+ * Returns null if the endpoint does not require authentication.
+ * @param {string} url
+ * @returns {Promise<Record<string,string> | null>}
+ */
+export async function fetchDigestChallenge(url) {
+  const res = await fetch(url);
+  if (res.ok) return null;
+  if (res.status !== 401) {
+    throw new Error(`Digest ${url} → HTTP ${res.status}.`);
+  }
+  const challenge = parseChallenge(res.headers.get('www-authenticate') || '');
+  if (!challenge.realm || !challenge.nonce) {
+    throw new Error('Digest: server did not send a usable challenge.');
+  }
+  return challenge;
+}
+
+/**
+ * GET a URL using a pre-obtained digest challenge, with a caller-supplied
+ * nonce count. The nonce may be reused across requests to the same server
+ * as long as it remains valid; the `nc` counter must increment per request.
+ * @param {string} url
+ * @param {{username: string, password: string}} creds
+ * @param {Record<string,string>} challenge
+ * @param {number} nc
+ * @returns {Promise<any>} Parsed JSON body.
+ */
+export async function digestGetJsonWithChallenge(url, { username, password }, challenge, nc) {
+  const uri = new URL(url).pathname + new URL(url).search;
+  const authorization = digestAuthHeader({
+    username, password, method: 'GET', uri, challenge,
+    nc: String(nc).padStart(8, '0')
+  });
+  const res = await fetch(url, { headers: { Authorization: authorization } });
+  if (res.status === 401) {
+    throw new Error(`Digest (nonce stale) ${url} → HTTP 401.`);
+  }
+  if (!res.ok) {
+    const challengeInfo = `realm=${challenge.realm}, qop=${challenge.qop || 'none'}`;
+    throw new Error(`Digest (authenticated) ${url} → HTTP ${res.status}. Challenge: ${challengeInfo}`);
+  }
+  return res.json();
+}
+
+/**
  * GET a URL using a two-step digest handshake: probe without auth, then retry
  * with the challenge answered.
  * @param {string} url
@@ -62,22 +108,10 @@ export function digestAuthHeader({ username, password, method, uri, challenge, c
  * @returns {Promise<any>} Parsed JSON body.
  */
 export async function digestGetJson(url, { username, password }) {
-  const first = await fetch(url);
-  if (first.ok) return first.json();
-  if (first.status !== 401) {
-    throw new Error(`Digest ${url} → HTTP ${first.status}.`);
+  const challenge = await fetchDigestChallenge(url);
+  if (challenge === null) {
+    const res = await fetch(url);
+    return res.json();
   }
-
-  const challengeHeader = first.headers.get('www-authenticate') || '';
-  const challenge = parseChallenge(challengeHeader);
-  if (!challenge.realm || !challenge.nonce) {
-    throw new Error('Digest: server did not send a usable challenge.');
-  }
-
-  const uri = new URL(url).pathname + new URL(url).search;
-  const authorization = digestAuthHeader({ username, password, method: 'GET', uri, challenge });
-
-  const second = await fetch(url, { headers: { Authorization: authorization } });
-  if (!second.ok) throw new Error(`Digest (authenticated) ${url} → HTTP ${second.status}.`);
-  return second.json();
+  return digestGetJsonWithChallenge(url, { username, password }, challenge, 1);
 }

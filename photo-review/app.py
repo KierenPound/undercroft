@@ -6,8 +6,9 @@ Merges two sources into one directory tree:
   * Google Drive -> PhotoScans (including BrenReview)
   * Local SSD    -> KierenReview (albums after "hawaii 2013" in Brenda Pictures)
 
-Pick a folder on the left; its photos appear on the right. Each photo can be
-moved to that source's own "To Delete" or "Miscellaneous" folder.
+Pick a folder on the left; its photos appear on the right. Photos can be ticked
+and moved in bulk to that source's own "To Delete" or "Miscellaneous" folder,
+or to a chosen subfolder of the configured "To Folder" picker (e.g. BrenReview).
 
 Dependency-free: Python standard library plus macOS `sips` for thumbnails.
 
@@ -404,6 +405,14 @@ def target_folders() -> list[dict]:
     return folders
 
 
+def folder_target_folders() -> list[dict]:
+    """Subfolders of the configured 'To Folder' picker (e.g. Drive / BrenReview)."""
+    folder_id = CFG.get("folder_target", {}).get("folder_id")
+    if not folder_id:
+        return []
+    return drive_children(folder_id, want_photos=False)[0]
+
+
 def node_children(node: str) -> list[dict]:
     if node == "review":
         items = target_folders()
@@ -444,39 +453,54 @@ def node_folder(node: str) -> tuple[str, str, list[dict], list[dict]]:
 # --------------------------------------------------------------------------- #
 # Moving photos
 # --------------------------------------------------------------------------- #
-def move_local_to_drive(node: str, target: str) -> None:
+def resolve_destination(target: str, folder_id: str | None) -> str:
+    """Return the Drive folder id for a move target.
+
+    "delete"/"misc" resolve to the like-named folder under the Drive root;
+    "folder" uses an explicit folder id chosen from the To Folder dropdown.
+    """
+    if target == "folder":
+        if not folder_id:
+            raise NotFound("No destination folder selected.")
+        allowed = {item["node"].split(":", 1)[1] for item in folder_target_folders()}
+        if folder_id not in allowed:
+            raise NotFound("Unknown destination folder.")
+        return folder_id
+    if target in CFG.get("targets", {}):
+        return DRIVE.ensure_folder(CFG["targets"][target], CFG["drive"]["root_folder_id"])
+    raise NotFound("Unknown destination.")
+
+
+def move_local_to_drive(node: str, destination_id: str) -> None:
     source = local_path(node[2:])
     if not source.is_file():
         raise NotFound("File no longer exists.")
-    destination_id = DRIVE.ensure_folder(CFG["targets"][target], CFG["drive"]["root_folder_id"])
     DRIVE.upload_file(source, destination_id)
     try:
         source.unlink()
     except OSError as error:
         raise RuntimeError(
-            f"Uploaded to PhotoScans/{CFG['targets'][target]}, but could not remove the SSD original: {error}"
+            f"Uploaded to Drive, but could not remove the SSD original: {error}"
         ) from error
 
 
-def move_drive(node: str, target: str) -> None:
+def move_drive(node: str, destination_id: str) -> None:
     file_id = node[2:]
     meta = DRIVE.get_file(file_id)
-    destination_id = DRIVE.ensure_folder(CFG["targets"][target], CFG["drive"]["root_folder_id"])
-    parents = ",".join(meta.get("parents", []))
     if destination_id in meta.get("parents", []):
         return  # already there
+    parents = ",".join(meta.get("parents", []))
     DRIVE.move(file_id, destination_id, parents)
 
 
-def move_photo(node: str, target: str) -> None:
-    if target not in CFG["targets"]:
-        raise NotFound("Unknown destination.")
-    if node.startswith("l:"):
-        move_local_to_drive(node, target)
-    elif node.startswith("d:"):
-        move_drive(node, target)
-    else:
+def move_photo(node: str, target: str, folder_id: str | None = None) -> None:
+    if not node.startswith(("l:", "d:")):
         raise NotFound("Unknown node.")
+    destination_id = resolve_destination(target, folder_id)
+    if node.startswith("l:"):
+        move_local_to_drive(node, destination_id)
+    else:
+        move_drive(node, destination_id)
 
 
 # --------------------------------------------------------------------------- #
@@ -526,6 +550,11 @@ class Handler(BaseHTTPRequestHandler):
                 ]})
             if parsed.path == "/api/children":
                 return self.send_json({"folders": node_children(query["node"][0])})
+            if parsed.path == "/api/folders":
+                return self.send_json({
+                    "label": CFG.get("folder_target", {}).get("label", "Folders"),
+                    "folders": folder_target_folders(),
+                })
             if parsed.path == "/api/folder":
                 return self.send_json(folder_payload(query))
             if parsed.path == "/api/thumb":
@@ -549,9 +578,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if parsed.path == "/api/move":
                 moved, failed = [], []
+                folder_id = body.get("folder")
                 for node in body.get("nodes", []):
                     try:
-                        move_photo(node, body.get("target"))
+                        move_photo(node, body.get("target"), folder_id)
                         moved.append(node)
                     except Exception as error:  # noqa: BLE001
                         failed.append({"node": node, "error": str(error)})

@@ -16,7 +16,7 @@ export async function onRequestGet(context) {
   try {
     const db = new Db(context.env);
     const project = await requireProject(db, context.request);
-    return json({ ok: true, project: publicView(project) });
+    return json({ ok: true, project: await publicView(project, context.env.CREDS_KEY) });
   } catch (err) {
     return fail(err.status || 500, err.message || 'Unexpected error.');
   }
@@ -45,7 +45,7 @@ export async function onRequestPut(context) {
     }
 
     const updated = await db.updateProject(project.id, patch);
-    return json({ ok: true, project: publicView(updated) });
+    return json({ ok: true, project: await publicView(updated, context.env.CREDS_KEY) });
   } catch (err) {
     return fail(err.status || 500, err.message || 'Unexpected error.');
   }

@@ -8,7 +8,7 @@
  * @module adapters/myenergi
  */
 import { ApiError } from '../lib/http.js';
-import { digestGetJson } from '../lib/digest.js';
+import { digestGetJsonWithChallenge, fetchDigestChallenge } from '../lib/digest.js';
 
 const DIRECTOR = 'https://director.myenergi.net/cgi-jstatus-*';
 const HOST = 'https://s18.myenergi.net';
@@ -41,6 +41,25 @@ function dayPath(serial, day) {
 }
 
 /**
+ * The myenergi day endpoint returns rows keyed by "<deviceClass><serial>",
+ * where the device-class prefix may differ from the "Z" used in the request
+ * URL (e.g. "U" for some Zappi models). Find the matching key dynamically.
+ * @param {Record<string, any>} payload
+ * @param {string} serial
+ * @returns {any[]}
+ */
+function findRows(payload, serial) {
+  if (!payload || typeof payload !== 'object') return [];
+  const suffix = String(serial);
+  for (const [key, value] of Object.entries(payload)) {
+    if (key.length > suffix.length && key.endsWith(suffix) && /^[A-Za-z]/.test(key)) {
+      return Array.isArray(value) ? value : [];
+    }
+  }
+  return [];
+}
+
+/**
  * @param {string} fromIso
  * @param {string} toIso
  * @returns {Date[]} One entry per UTC day in the range (capped at 60).
@@ -68,26 +87,76 @@ export const myenergiAdapter = {
    */
   async fetch(creds, opts) {
     const hub = creds?.hub;
-    const serial = creds?.serial || hub;
     const apiKey = creds?.apiKey;
     if (!hub || !apiKey) throw new ApiError(400, 'myenergi: hub and apiKey are required.');
 
     const username = String(hub);
     const server = await resolveServer({ username, password: apiKey });
 
+    // Obtain the digest challenge once and reuse the server nonce across every
+    // subsequent request, incrementing the nonce count. This halves the number
+    // of subrequests (otherwise each digest call does a 401 + retry).
+    const challenge = await fetchDigestChallenge(server + '/cgi-jstatus-Z');
+    let nc = 1;
+
+    /**
+     * Fetch a JSON URL using the shared challenge. If the server rejects with
+     * 401 (nonce expired), refresh the challenge and retry once.
+     * @param {string} url
+     * @returns {Promise<any>}
+     */
+    const authenticatedGet = async (url) => {
+      try {
+        return await digestGetJsonWithChallenge(url, { username, password: apiKey }, challenge, nc++);
+      } catch (err) {
+        if (!String(err.message).includes('nonce stale')) throw err;
+        const fresh = await fetchDigestChallenge(url);
+        if (fresh) Object.assign(challenge, fresh);
+        nc = 1;
+        return digestGetJsonWithChallenge(url, { username, password: apiKey }, challenge, nc++);
+      }
+    };
+
+    // Discover the Zappi serial if not provided — the day endpoint needs the
+    // device serial, not the hub serial. If a stored serial equals the hub
+    // serial, it is a stale value from before the config/creds split and we
+    // re-discover the real device serial instead.
+    let serial = creds?.serial;
+    if (!serial || serial === String(hub)) {
+      serial = undefined;
+      try {
+        const statusUrl = server + '/cgi-jstatus-Z';
+        const status = await authenticatedGet(statusUrl);
+        const zappi = status?.['zappi']?.[0];
+        if (zappi?.sno) serial = String(zappi.sno);
+      } catch (err) {
+        throw new ApiError(502, `myenergi: failed to discover Zappi serial — ${err.message}`);
+      }
+    }
+    if (!serial) {
+      throw new ApiError(404, 'myenergi: no Zappi device found for this hub. Enter the Zappi serial manually.');
+    }
+
     const intervals = [];
     for (const day of daysBetween(opts.fromIso, opts.toIso)) {
       const url = server + dayPath(serial, day);
       let payload;
       try {
-        payload = await digestGetJson(url, { username, password: apiKey });
+        payload = await authenticatedGet(url);
       } catch (err) {
         throw new ApiError(502, `myenergi: ${err.message}`);
       }
-      const rows = payload?.[`Z${serial}`] ?? [];
+      const rows = findRows(payload, serial);
       for (const row of rows) {
         const start = new Date(Date.UTC(row.yr, row.mon - 1, row.dom, row.hr ?? 0, row.min ?? 0));
-        intervals.push({ start: start.toISOString(), kwh: Number(row.imp) || 0 });
+        // `h1b` is the per-minute energy in joules (firmware ≥ 2025). Older
+        // firmware used `imp` for imported energy. Convert joules → kWh.
+        const joules = Number(row.h1b);
+        const imp = Number(row.imp);
+        const kwh = Number.isFinite(joules) && joules > 0
+          ? joules / 3_600_000
+          : (Number.isFinite(imp) && imp > 0 ? imp / 3_600_000 : 0);
+        intervals.push({ start: start.toISOString(), kwh });
       }
     }
 

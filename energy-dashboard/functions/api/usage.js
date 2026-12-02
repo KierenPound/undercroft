@@ -44,7 +44,8 @@ export async function onRequestGet(context) {
       try {
         const adapter = getAdapter(entry.adapter);
         const creds = entry.creds ? await decryptJson(env.CREDS_KEY, entry.creds) : {};
-        data[kind] = await adapter.fetch(creds, { fromIso, toIso });
+        const config = entry.config && typeof entry.config === 'object' ? entry.config : {};
+        data[kind] = await adapter.fetch({ ...config, ...creds }, { fromIso, toIso });
       } catch (err) {
         data[kind] = { source: entry.adapter, error: err.message };
       }

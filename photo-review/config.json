@@ -20,5 +20,9 @@
   "targets": {
     "delete": "To Delete",
     "misc": "Miscellaneous"
+  },
+  "folder_target": {
+    "label": "BrenReview",
+    "folder_id": "1r-yoXkpHXCGBXL3jauAwxw2GsuibUoN8"
   }
 }

@@ -23,8 +23,11 @@ test('provider updates preserve credentials omitted from the update', async () =
   }, existing);
 
   assert.equal(updated.energy.adapter, 'octopus');
+  // Non-secret config keys are migrated out of the encrypted blob into config.
   assert.deepEqual(await decryptJson(CREDS_KEY, updated.energy.creds), {
-    apiKey: 'secret-api-key',
+    apiKey: 'secret-api-key'
+  });
+  assert.deepEqual(updated.energy.config, {
     mpan: 'new-mpan',
     serial: 'meter-serial'
   });
@@ -38,9 +41,11 @@ test('new provider credentials are encrypted without changing other providers', 
     battery: { adapter: 'hanchu', creds: { account: 'customer@example.com', password: 'secret' } }
   }, existing);
 
+  // Non-secret `account` moves to config; only the password stays encrypted.
   assert.deepEqual(await decryptJson(CREDS_KEY, updated.battery.creds), {
-    account: 'customer@example.com',
     password: 'secret'
   });
+  assert.deepEqual(updated.battery.config, { account: 'customer@example.com' });
+  // The ev provider was not part of this update, so it is left untouched.
   assert.deepEqual(await decryptJson(CREDS_KEY, updated.ev.creds), { hub: '1234' });
 });

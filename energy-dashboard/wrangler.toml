@@ -12,3 +12,9 @@
 name = "energy-dashboard"
 compatibility_date = "2026-12-01"
 pages_build_output_dir = "./public"
+
+# The myenergi adapter fetches one day of data per request; a 30-day window
+# plus digest-auth retries can approach the default 50-subrequest ceiling.
+# Allow headroom so a single usage call never aborts mid-fetch.
+[limits]
+subrequests = 1000

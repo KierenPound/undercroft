@@ -3,6 +3,8 @@
  * @module lib/session
  */
 import { ApiError } from './http.js';
+import { decryptJson } from './crypto.js';
+import { CONFIG_KEYS } from './providers.js';
 
 /**
  * @param {Request} request
@@ -28,13 +30,33 @@ export async function requireProject(db, request) {
 
 /**
  * Strip credentials from a project row before it is returned to a browser.
+ * Non-secret `config` values are returned so the page can pre-fill fields.
+ * If `credsKey` is provided, old projects that bundled config inside `creds`
+ * are migrated in-memory so their non-secret values are still displayed.
  * @param {any} project
- * @returns {{id: string, name: string|null, settings: object, providers: Record<string, {adapter: string, configured: boolean}>}}
+ * @param {string} [credsKey]
+ * @returns {Promise<{id: string, name: string|null, settings: object, providers: Record<string, {adapter: string, configured: boolean, config?: object}>}>}
  */
-export function publicView(project) {
+export async function publicView(project, credsKey) {
   const providers = {};
   for (const [kind, entry] of Object.entries(project.providers ?? {})) {
-    providers[kind] = { adapter: entry.adapter ?? null, configured: Boolean(entry.creds) };
+    let config = entry.config && typeof entry.config === 'object' ? { ...entry.config } : {};
+    // Migration: pull known non-secret keys out of the encrypted creds blob.
+    if (credsKey && entry.creds) {
+      try {
+        const creds = await decryptJson(credsKey, entry.creds);
+        for (const key of (CONFIG_KEYS[kind] || [])) {
+          if (creds[key] !== undefined && config[key] === undefined) {
+            config[key] = creds[key];
+          }
+        }
+      } catch { /* ignore decryption failures */ }
+    }
+    providers[kind] = {
+      adapter: entry.adapter ?? null,
+      configured: Boolean(entry.creds),
+      ...(Object.keys(config).length ? { config } : {})
+    };
   }
   return {
     id: project.id,

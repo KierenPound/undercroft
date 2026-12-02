@@ -103,7 +103,7 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
     <div class="panel-body">
       <div class="field-grid">
         <label class="field"><span class="label">Dashboard API URL</span>
-          <input id="apiBase" type="text" inputmode="url" autocomplete="url" placeholder="https://energy-dashboard.pages.dev">
+          <input id="apiBase" type="text" inputmode="url" autocomplete="url" placeholder="https://energy-dashboard-708.pages.dev">
           <span class="hint">The Cloudflare Pages URL where the dashboard API is deployed.</span>
         </label>
         <label class="field"><span class="label">Project key</span>
@@ -148,6 +148,7 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
         <label class="field"><span class="label">Off-peak ends</span><input id="offPeakEnd" type="time" value="05:30"></label>
         <label class="field"><span class="label">Home base load (kWh per half-hour)</span><input id="baseLoad" type="number" min="0" step="0.01" value="0.25"></label>
         <label class="field"><span class="label">Battery minimum slot (kWh)</span><input id="batteryThreshold" type="number" min="0" step="0.1" value="2"></label>
+        <label class="field"><span class="label">Battery capacity (kWh)</span><input id="batteryCapacity" type="number" min="0" step="0.1" value="10"></label>
         <label class="field"><span class="label">Battery installed from</span><input id="batteryActiveFrom" type="date"></label>
       </div>
       <div class="actions">
@@ -180,7 +181,7 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
         <div class="chart-holder"><canvas id="usageChart"></canvas><div class="empty-state" id="usageEmpty">Fetch usage to build the chart.</div></div>
       </section>
       <section class="card chart-card">
-        <div class="chart-head"><h2>Battery today</h2><span class="meta">Charge in · discharge out</span></div>
+        <div class="chart-head"><h2>Battery today</h2><span class="meta">Capacity · used today</span></div>
         <div class="chart-holder short"><canvas id="batteryChart"></canvas><div class="empty-state" id="batteryEmpty">No battery reading yet.</div></div>
         <div class="battery-summary" id="batterySummary">Battery data will appear after a successful fetch.</div>
       </section>
@@ -291,6 +292,7 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
       offPeakEnd:$('offPeakEnd').value || '05:30',
       baseLoad:num($('baseLoad').value, .25),
       batteryThreshold:num($('batteryThreshold').value, 2),
+      batteryCapacity:num($('batteryCapacity').value, 10),
       batteryActiveFrom:$('batteryActiveFrom').value || ''
     };
   }
@@ -326,6 +328,7 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
       $('results').classList.remove('hidden');
       $('providerStatus').textContent = providerSummary(project.providers);
       applyProjectSettings(project.settings || {});
+      applyProviderConfig(project.providers || {});
       saveConnection();
       setStatus('connectionStatus', `Connected${project.name ? ` to ${project.name}` : ''}.`, 'ok');
       addLog('Project connection verified.', 'ok');
@@ -346,9 +349,21 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
     return labels.map(([key,label]) => `${label}: ${providers[key]?.configured ? 'configured' : 'not configured'}`).join(' · ');
   }
   function applyProjectSettings(settings) {
-    for (const key of ['offPeakStart','offPeakEnd','baseLoad','batteryThreshold','batteryActiveFrom']) {
+    for (const key of ['offPeakStart','offPeakEnd','baseLoad','batteryThreshold','batteryCapacity','batteryActiveFrom']) {
       if (settings[key] !== undefined && $(key)) $(key).value = settings[key];
     }
+  }
+  function applyProviderConfig(providers) {
+    const energy = providers?.energy?.config || {};
+    if (energy.mpan) $('octopusMpan').value = energy.mpan;
+    if (energy.serial) $('octopusSerial').value = energy.serial;
+    if (energy.tariffCode) $('octopusTariff').value = energy.tariffCode;
+    const battery = providers?.battery?.config || {};
+    if (battery.account) $('hanchuAccount').value = battery.account;
+    if (battery.sn) $('hanchuSn').value = battery.sn;
+    const ev = providers?.ev?.config || {};
+    if (ev.hub) $('myenergiHub').value = ev.hub;
+    if (ev.serial) $('myenergiSerial').value = ev.serial;
   }
   async function saveSettings() {
     setStatus('saveStatus', '');
@@ -364,7 +379,8 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
         const old = project.providers?.energy;
         providers.energy = {
           adapter:'octopus',
-          creds:{ ...(octopusApiKey ? { apiKey:octopusApiKey } : {}), mpan, serial, ...(tariffCode ? { tariffCode } : {}) }
+          config:{ mpan, serial, ...(tariffCode ? { tariffCode } : {}) },
+          creds:{ ...(octopusApiKey ? { apiKey:octopusApiKey } : {}) }
         };
         if (!octopusApiKey && !old?.configured) throw new Error('Enter an Octopus API key to configure this provider.');
       }
@@ -375,7 +391,7 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
         if (!account || !sn) throw new Error('Hanchu needs an account and inverter serial.');
         const old = project.providers?.battery;
         if (!password && !old?.configured) throw new Error('Enter a Hanchu password to configure this provider.');
-        providers.battery = { adapter:'hanchu', creds:{ account, sn, ...(password ? { password } : {}) } };
+        providers.battery = { adapter:'hanchu', config:{ account, sn }, creds:{ ...(password ? { password } : {}) } };
       }
       const hub = $('myenergiHub').value.trim();
       const apiKey = $('myenergiKey').value.trim();
@@ -384,13 +400,14 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
         const old = project.providers?.ev;
         if (!hub) throw new Error('myenergi needs a hub serial.');
         if (!apiKey && !old?.configured) throw new Error('Enter a myenergi API key to configure this provider.');
-        providers.ev = { adapter:'myenergi', creds:{ hub, ...(myenergiSerial ? { serial:myenergiSerial } : {}), ...(apiKey ? { apiKey } : {}) } };
+        providers.ev = { adapter:'myenergi', config:{ hub, ...(myenergiSerial ? { serial:myenergiSerial } : {}) }, creds:{ ...(apiKey ? { apiKey } : {}) } };
       }
       const response = await api('/api/project', {
         method:'PUT',
         body:JSON.stringify({ settings:getSettings(), ...(Object.keys(providers).length ? { providers } : {}) })
       });
       project = response.project;
+      applyProviderConfig(project.providers || {});
       for (const id of ['octopusKey','hanchuPassword','myenergiKey']) $(id).value = '';
       $('providerStatus').textContent = providerSummary(project.providers);
       setStatus('saveStatus', 'Settings saved. Credentials are stored encrypted on the server.', 'ok');
@@ -514,27 +531,30 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
     });
   }
   function renderBattery(battery) {
+    const capacity = num(getSettings().batteryCapacity, 10);
     const charge = Number.isFinite(Number(battery?.chargeTodayKwh)) ? num(battery.chargeTodayKwh) : null;
     const discharge = Number.isFinite(Number(battery?.dischargeTodayKwh)) ? num(battery.dischargeTodayKwh) : null;
-    const hasData = charge !== null || discharge !== null;
+    const soc = battery?.soc != null && Number.isFinite(Number(battery.soc)) ? num(battery.soc) : null;
+    const used = discharge ?? 0;
+    const hasData = (capacity > 0 && used > 0) || charge !== null || discharge !== null;
     $('batteryEmpty').classList.toggle('hidden', hasData);
     if (batteryChart) batteryChart.destroy();
     if (typeof Chart !== 'undefined' && hasData) {
+      const useCapacity = capacity > 0 && discharge != null;
       batteryChart = new Chart($('batteryChart'), {
         type:'bar',
-        data:{ labels:['Today'], datasets:[
-          { label:'Charge', data:[charge || 0], backgroundColor:COLORS.battery },
-          { label:'Discharge', data:[discharge || 0], backgroundColor:COLORS.export }
+        data:{ labels:[useCapacity ? ['Capacity','Used today'] : ['Today']], datasets:[
+          { label: useCapacity ? 'Capacity' : 'Charge', data:[useCapacity ? capacity : (charge || 0)], backgroundColor:COLORS.battery },
+          { label: useCapacity ? 'Used today' : 'Discharge', data:[useCapacity ? used : (discharge || 0)], backgroundColor:COLORS.export }
         ] },
         options:{ responsive:true, maintainAspectRatio:false, scales:{ y:{ beginAtZero:true, title:{ display:true, text:'kWh' } } } }
       });
     }
-    const soc = battery?.soc != null && Number.isFinite(Number(battery.soc))
-      ? `${fmt(battery.soc)}% state of charge` : 'State of charge unavailable';
+    const socText = soc != null ? `${soc}% state of charge` : 'State of charge unavailable';
     const power = battery?.batteryPowerW != null && Number.isFinite(Number(battery.batteryPowerW))
       ? ` · ${fmt(battery.batteryPowerW)} W` : '';
     $('batterySummary').textContent = battery
-      ? `${soc}${power}. Charge ${charge === null ? '—' : `${fmt(charge)} kWh`}; discharge ${discharge === null ? '—' : `${fmt(discharge)} kWh`}.`
+      ? `${socText}${power}. Capacity ${fmt(capacity)} kWh; used ${used} kWh today.`
       : 'No battery provider is configured or the latest reading is unavailable.';
   }
   function renderCosts(daily, energy) {
@@ -552,13 +572,16 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
     const batteryKwh = daily.reduce((sum, day) => sum + day.batteryKwh, 0);
     const savings = daily.reduce((sum, day) => sum + day.batterySavings, 0);
     const card = $('savingsCard');
+    // Show only when there's battery kWh and a positive saving (rates available).
     if (batteryKwh <= 0 || savings <= 0) { card.classList.add('hidden'); return; }
     card.classList.remove('hidden');
     const days = daily.filter((day) => day.batteryKwh > 0).length;
+    const perKwh = batteryKwh > 0 ? (savings / batteryKwh * 100) : 0;
+    const perDay = days > 0 ? savings / days : savings;
     $('savingsGrid').replaceChildren(
-      moneyKpi('Estimated battery savings',savings,COLORS.battery),
-      kpi('kWh stored off-peak',batteryKwh,COLORS.ev),
-      moneyKpi('Average saved per day',savings / Math.max(days, 1),COLORS.homeLow)
+      moneyKpi('Total battery savings', savings, COLORS.battery),
+      kpi('kWh stored off-peak', batteryKwh, COLORS.ev, `${days} charging day(s) · ${perKwh.toFixed(1)} p/kWh saved`),
+      moneyKpi('Average saved / day', perDay, COLORS.homeLow)
     );
   }
   async function fetchUsage() {
@@ -613,7 +636,7 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
     $('batteryActiveFrom').value = '';
     let stored = {};
     try { stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch { /* ignore invalid local data */ }
-    apiBase = stored.apiBase || 'https://energy-dashboard.pages.dev';
+    apiBase = stored.apiBase || 'https://energy-dashboard-708.pages.dev';
     token = stored.token || '';
     $('apiBase').value = apiBase;
     $('projectToken').value = token;

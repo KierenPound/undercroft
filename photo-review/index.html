@@ -31,21 +31,30 @@ aside h2{margin:6px 10px;font-size:11px;text-transform:uppercase;letter-spacing:
 .children{margin-left:14px;border-left:1px dashed var(--border)}
 .children[hidden]{display:none}
 .hint{color:var(--muted);font-size:12px;padding:4px 12px}
-.pane{display:grid;grid-template-rows:auto 1fr;overflow:hidden}
+.pane{display:grid;grid-template-rows:auto auto 1fr;overflow:hidden}
 .toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 18px;background:var(--panel);border-bottom:1px solid var(--border)}
 .toolbar .path{font-weight:650}
 .toolbar .count{color:var(--muted);font-size:12.5px}
 .toolbar .spacer{flex:1}
+.bulkbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 18px;background:var(--panel-2);border-bottom:1px solid var(--border)}
+.bulkbar .spacer{flex:1}
+.bulkbar .selcount{font-size:12.5px;color:var(--muted)}
+.bulkbar .selcount b{color:var(--text)}
+.bulkbar select{max-width:280px}
+.bulkbar label.pick-all{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);cursor:pointer}
 select,input,button{font:inherit}
 select{padding:6px 9px;border:1px solid var(--border);border-radius:8px;background:var(--panel-2)}
 .btn{border:1px solid var(--border);background:var(--panel-2);border-radius:8px;padding:6px 11px;cursor:pointer}
 .btn:hover{border-color:var(--accent)}
 .btn:disabled{opacity:.45;cursor:default}
+.btn.danger{color:var(--danger)}
 .folder-chips{display:flex;gap:8px;flex-wrap:wrap;padding:12px 18px 0}
 .fchip{border:1px solid var(--border);background:var(--panel-2);border-radius:999px;padding:5px 11px;cursor:pointer;font-size:12.5px}
 .fchip:hover{border-color:var(--accent)}
 .grid{overflow:auto;padding:16px 18px 40px;display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));align-content:start}
-.card{background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:var(--shadow);display:flex;flex-direction:column}
+.card{position:relative;background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:var(--shadow);display:flex;flex-direction:column}
+.card.selected{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.pick{position:absolute;top:8px;left:8px;z-index:2;width:22px;height:22px;margin:0;cursor:pointer;accent-color:var(--accent-2)}
 .thumb{width:100%;aspect-ratio:1/1;object-fit:cover;background:var(--panel-2);cursor:zoom-in;display:block}
 .thumb.broken{object-fit:contain;padding:10px}
 .meta{padding:8px 10px 4px;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -91,6 +100,17 @@ select{padding:6px 9px;border:1px solid var(--border);border-radius:8px;backgrou
         <span class="count" id="pageLabel">–</span>
         <button class="btn" id="nextBtn" disabled>›</button>
       </div>
+      <div class="bulkbar" id="bulkbar">
+        <label class="pick-all"><input type="checkbox" id="selectAll"> Select all</label>
+        <span class="selcount"><b id="selCount">0</b> selected</span>
+        <span class="spacer"></span>
+        <button class="btn danger" id="bulkDelete" disabled>To Delete</button>
+        <button class="btn" id="bulkMisc" disabled>Miscellaneous</button>
+        <select id="bulkFolder" title="Move selected photos to a folder">
+          <option value="">To Folder…</option>
+        </select>
+        <button class="btn" id="bulkFolderGo" disabled>Move</button>
+      </div>
       <div style="overflow:auto;display:content">
         <div class="folder-chips" id="folderChips"></div>
         <div class="grid" id="grid"></div>
@@ -109,7 +129,7 @@ select{padding:6px 9px;border:1px solid var(--border);border-radius:8px;backgrou
 <div class="toast" id="toast"></div>
 
 <script>
-const state = { node: null, page: 1, size: 32, data: null, lbNode: null, selectedRow: null };
+const state = { node: null, page: 1, size: 32, data: null, lbNode: null, selectedRow: null, selected: new Set() };
 const childrenCache = new Map();
 
 async function api(path, options) {
@@ -225,6 +245,7 @@ function selectFolder(node, row) {
   if (row) row.classList.add('selected');
   state.node = node;
   state.page = 1;
+  state.selected.clear();
   loadFolder();
 }
 
@@ -273,15 +294,76 @@ function renderPane(data) {
   }
   data.photos.forEach((photo) => grid.append(makeCard(photo, data)));
 
+  document.getElementById('bulkDelete').textContent = data.deleteLabel;
+  document.getElementById('bulkMisc').textContent = data.miscLabel;
+  updateBulkBar();
+
   document.getElementById('pageLabel').textContent = data.size > 0 ? `${data.page} / ${data.pages}` : 'All';
   document.getElementById('prevBtn').disabled = data.size === 0 || data.page <= 1;
   document.getElementById('nextBtn').disabled = data.size === 0 || data.page >= data.pages;
+}
+
+function updateBulkBar() {
+  const count = state.selected.size;
+  document.getElementById('selCount').textContent = String(count);
+  const none = count === 0;
+  ['bulkDelete', 'bulkMisc', 'bulkFolderGo'].forEach((id) => {
+    document.getElementById(id).disabled = none;
+  });
+  const cards = Array.from(document.querySelectorAll('#grid .card'));
+  const picked = cards.filter((card) => state.selected.has(card.dataset.node)).length;
+  const all = document.getElementById('selectAll');
+  all.checked = cards.length > 0 && picked === cards.length;
+  all.indeterminate = picked > 0 && picked < cards.length;
+}
+
+async function loadFolders() {
+  const select = document.getElementById('bulkFolder');
+  try {
+    const data = await api('/api/folders');
+    select.innerHTML = '';
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = `To ${data.label}…`;
+    select.append(placeholder);
+    data.folders.forEach((folder) => {
+      const option = document.createElement('option');
+      option.value = folder.node.slice(2);
+      option.textContent = folder.name;
+      select.append(option);
+    });
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+function moveSelected(target, folderId) {
+  const nodes = Array.from(state.selected);
+  if (!nodes.length) {
+    toast('Select some photos first.', true);
+    return;
+  }
+  moveNodes(nodes, target, null, folderId);
 }
 
 function makeCard(photo, data) {
   const card = document.createElement('div');
   card.className = 'card';
   card.dataset.node = photo.node;
+
+  const pick = document.createElement('input');
+  pick.type = 'checkbox';
+  pick.className = 'pick';
+  pick.checked = state.selected.has(photo.node);
+  pick.title = 'Select for bulk move';
+  card.classList.toggle('selected', pick.checked);
+  pick.addEventListener('click', (event) => event.stopPropagation());
+  pick.addEventListener('change', () => {
+    if (pick.checked) state.selected.add(photo.node);
+    else state.selected.delete(photo.node);
+    card.classList.toggle('selected', pick.checked);
+    updateBulkBar();
+  });
 
   const img = document.createElement('img');
   img.className = 'thumb';
@@ -308,27 +390,30 @@ function makeCard(photo, data) {
   misc.addEventListener('click', () => moveNodes([photo.node], 'misc', card));
   ops.append(del, misc);
 
-  card.append(img, meta, ops);
+  card.append(pick, img, meta, ops);
   return card;
 }
 
-async function moveNodes(nodes, target, card) {
+async function moveNodes(nodes, target, card, folderId) {
   try {
+    const payload = { nodes, target };
+    if (folderId) payload.folder = folderId;
     const result = await api('/api/move', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nodes, target }),
+      body: JSON.stringify(payload),
     });
     const moved = new Set(result.moved || []);
+    moved.forEach((node) => state.selected.delete(node));
     if (card && moved.has(card.dataset.node)) card.remove();
     if (state.data) {
       state.data.photos = state.data.photos.filter((item) => !moved.has(item.node));
       state.data.total = Math.max(0, state.data.total - moved.size);
       document.getElementById('paneCount').textContent = `${state.data.total} photo${state.data.total === 1 ? '' : 's'}`;
     }
+    updateBulkBar();
     if (moved.size) {
-      const destination = target === 'delete' ? 'To Delete' : 'Miscellaneous';
-      toast(`Moved ${moved.size} to PhotoScans / ${destination}.`);
+      toast(`Moved ${moved.size} to ${destinationLabel(target, folderId)}.`);
     }
     const failed = result.failed || [];
     if (failed.length) {
@@ -338,6 +423,14 @@ async function moveNodes(nodes, target, card) {
   } catch (error) {
     toast(error.message, true);
   }
+}
+
+function destinationLabel(target, folderId) {
+  if (target === 'delete') return state.data?.deleteLabel || 'To Delete';
+  if (target === 'misc') return state.data?.miscLabel || 'Miscellaneous';
+  const select = document.getElementById('bulkFolder');
+  const option = select && Array.from(select.options).find((item) => item.value === folderId);
+  return option ? option.textContent : 'the selected folder';
 }
 
 function openLightbox(photo, data) {
@@ -371,6 +464,7 @@ async function refreshStatus() {
 function init() {
   refreshStatus();
   api('/api/tree').then((data) => buildTree(data.roots)).catch((error) => toast(error.message, true));
+  loadFolders();
 
   document.getElementById('pageSize').addEventListener('change', (event) => {
     state.size = Number(event.target.value);
@@ -380,6 +474,24 @@ function init() {
   document.getElementById('prevBtn').addEventListener('click', () => { state.page -= 1; loadFolder(); });
   document.getElementById('nextBtn').addEventListener('click', () => { state.page += 1; loadFolder(); });
   document.getElementById('refreshBtn').addEventListener('click', () => { childrenCache.clear(); location.reload(); });
+  document.getElementById('selectAll').addEventListener('change', (event) => {
+    const checked = event.target.checked;
+    document.querySelectorAll('#grid .card').forEach((card) => {
+      const node = card.dataset.node;
+      if (checked) state.selected.add(node); else state.selected.delete(node);
+      card.classList.toggle('selected', checked);
+      const box = card.querySelector('.pick');
+      if (box) box.checked = checked;
+    });
+    updateBulkBar();
+  });
+  document.getElementById('bulkDelete').addEventListener('click', () => moveSelected('delete'));
+  document.getElementById('bulkMisc').addEventListener('click', () => moveSelected('misc'));
+  document.getElementById('bulkFolderGo').addEventListener('click', () => {
+    const folderId = document.getElementById('bulkFolder').value;
+    if (!folderId) { toast('Pick a folder in the To Folder list first.', true); return; }
+    moveSelected('folder', folderId);
+  });
   document.getElementById('lbDelete').addEventListener('click', () => moveNodes([state.lbNode], 'delete', null));
   document.getElementById('lbMisc').addEventListener('click', () => moveNodes([state.lbNode], 'misc', null));
   document.getElementById('lbClose').addEventListener('click', closeLightbox);
