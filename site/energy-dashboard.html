@@ -358,6 +358,11 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
               <select id="gasUnit"><option value="m3">Cubic metres (m³, usually SMETS2)</option><option value="kwh">kWh (some SMETS1 meters)</option></select>
             </label>
           </div>
+          <div class="field-grid hidden" id="gasMeterPicker">
+            <label class="field"><span class="label">Choose the gas meter shown on your bill</span>
+              <select id="gasMeterChoice"><option value="">Select a meter</option></select>
+            </label>
+          </div>
           <div class="actions"><button class="btn btn-secondary" id="autoFillGasBtn" type="button">Auto-fill gas details</button><span class="status" id="gasLookupStatus" role="status" aria-live="polite"></span></div>
           <p class="hint">Auto-fill uses your saved Octopus API key and account number. Confirm the meter unit: gas REST readings are usually delayed by at least a day; SMETS2 m³ readings are converted to kWh using the standard correction and calorific-value formula.</p>
           <div class="group-title">Hanchu Battery (optional)</div>
@@ -435,6 +440,7 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
   let costChart = null;
   let selectedPeriod = 'today';
   let cachedResult = null;
+  let gasMeterCandidates = [];
 
   const num = (value, fallback = 0) => {
     const parsed = Number(value);
@@ -610,6 +616,23 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
     if (ev.hub) $('myenergiHub').value = ev.hub;
     if (ev.serial) $('myenergiSerial').value = ev.serial;
   }
+  function applyGasMeter(meter) {
+    $('gasMprn').value = meter.mprn || '';
+    $('gasSerial').value = meter.serial || '';
+    $('gasTariffCode').value = meter.tariffCode || '';
+  }
+  function selectGasMeter() {
+    const value = $('gasMeterChoice').value;
+    if (!value) return;
+    const index = Number(value);
+    const meter = gasMeterCandidates[index];
+    if (!Number.isInteger(index) || !meter) return;
+    applyGasMeter(meter);
+    const tariffNote = meter.tariffCode
+      ? ''
+      : ' Octopus did not return its tariff code; consumption can still load, but gas costs need a tariff code.';
+    setStatus('gasLookupStatus', `Meter selected. Confirm the unit, then save settings.${tariffNote}`, 'ok');
+  }
   async function lookupGasDetails() {
     setStatus('gasLookupStatus', '');
     const button = $('autoFillGasBtn');
@@ -624,13 +647,26 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
       });
       const meters = response.gasMeters || [];
       if (!meters.length) throw new Error('No gas meter details were returned for this account.');
-      const meter = meters[0];
-      $('gasMprn').value = meter.mprn || '';
-      $('gasSerial').value = meter.serial || '';
-      $('gasTariffCode').value = meter.tariffCode || '';
-      const message = meters.length > 1
-        ? `Found ${meters.length} gas meters; filled the first. Please verify it is yours. Confirm the meter unit before saving.`
-        : 'Gas meter details filled. Confirm the meter unit, then save settings.';
+      gasMeterCandidates = meters;
+      const picker = $('gasMeterPicker');
+      const choice = $('gasMeterChoice');
+      choice.replaceChildren(new Option('Select a meter', ''));
+      if (meters.length > 1) {
+        meters.forEach((meter, index) => {
+          const tariff = meter.tariffCode ? ` · Tariff ${meter.tariffCode}` : '';
+          const details = `MPRN ${meter.mprn} · Meter ${meter.serial}${tariff}`;
+          choice.add(new Option(details, String(index)));
+        });
+        picker.classList.remove('hidden');
+        setStatus('gasLookupStatus', `Found ${meters.length} gas meters. Choose the one whose meter number matches your bill.`, 'ok');
+        return;
+      }
+      picker.classList.add('hidden');
+      applyGasMeter(meters[0]);
+      const tariffNote = meters[0].tariffCode
+        ? ''
+        : ' Octopus did not return its tariff code; consumption can still load, but gas costs need a tariff code.';
+      const message = `Gas meter details filled. Confirm the unit, then save settings.${tariffNote}`;
       setStatus('gasLookupStatus', message, 'ok');
       addLog('Octopus gas meter details looked up from the account.', 'ok');
     } catch (error) {
@@ -1322,6 +1358,7 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
     $('disconnectBtn').addEventListener('click', forgetProject);
     $('saveSettingsBtn').addEventListener('click', saveSettings);
     $('autoFillGasBtn').addEventListener('click', lookupGasDetails);
+    $('gasMeterChoice').addEventListener('change', selectGasMeter);
     $('fetchBtn').addEventListener('click', () => {
       selectedPeriod = 'custom';
       for (const button of document.querySelectorAll('.period-tab')) button.setAttribute('aria-pressed','false');
