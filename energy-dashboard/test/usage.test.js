@@ -43,19 +43,27 @@ function ukMidnightIso(dateString) {
   return new Date(instant).toISOString();
 }
 
-async function callUsage(from, to) {
+async function callUsage(from, to, { withBattery = false } = {}) {
   const requests = [];
+  const providers = {
+    energy: {
+      adapter: 'octopus',
+      config: { accountNumber: 'A-TEST123', mpan: '123', serial: 'ELEC1' },
+      creds: await encryptJson(CREDS_KEY, { apiKey: 'sk_test' })
+    }
+  };
+  if (withBattery) {
+    providers.battery = {
+      adapter: 'hanchu',
+      config: { account: 'test@example.com', sn: 'SN1' },
+      creds: await encryptJson(CREDS_KEY, { password: 'test-password' })
+    };
+  }
   const project = {
     id: 'project-1',
     customer_name: 'Test',
     settings: {},
-    providers: {
-      energy: {
-        adapter: 'octopus',
-        config: { accountNumber: 'A-TEST123', mpan: '123', serial: 'ELEC1' },
-        creds: await encryptJson(CREDS_KEY, { apiKey: 'sk_test' })
-      }
-    }
+    providers
   };
 
   globalThis.fetch = async (url, options = {}) => {
@@ -112,7 +120,7 @@ test('usage route requests Home Mini telemetry for ranges that include the curre
   const graphqlRequests = requests.filter(({ url }) => url.includes('/graphql/'));
 
   assert.equal(response.status, 200);
-  assert.equal(payload.apiVersion, '0.1.2');
+  assert.equal(payload.apiVersion, '0.1.3');
   assert.equal(graphqlRequests.length, 3);
   assert.equal(JSON.parse(graphqlRequests[2].options.body).variables.start, from);
   assert.equal(payload.data.energy.homeMini.electricity.intervals[0].kwh, 0.6);
@@ -134,4 +142,21 @@ test('usage route does not request Home Mini telemetry for a historical-only ran
   assert.equal(response.status, 200);
   assert.equal(requests.some(({ url }) => url.includes('/graphql/')), false);
   assert.equal(payload.data.energy.homeMini, undefined);
+});
+
+test('usage route skips live Hanchu data for a historical-only range', async () => {
+  const today = ukDate(new Date());
+  const todayMidnight = new Date(`${today}T00:00:00Z`);
+  const yesterday = new Date(todayMidnight);
+  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  const { response, requests } = await callUsage(
+    ukMidnightIso(ukDate(yesterday)),
+    ukMidnightIso(today),
+    { withBattery: true }
+  );
+  const payload = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(payload.data.battery, undefined);
+  assert.equal(requests.some(({ url }) => url.includes('hanchuess.com')), false);
 });

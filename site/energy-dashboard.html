@@ -427,7 +427,7 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
 (() => {
   'use strict';
   const STORAGE_KEY = 'energyDashboard.connection.v1';
-  const CACHE_KEY = 'energyDashboard.usageCache.v2';
+  const CACHE_KEY = 'energyDashboard.usageCache.v3';
   const DEFAULT_API_BASE = 'https://energy-dashboard-708.pages.dev';
   const DEFAULT_STANDARD_RATE = 24.8;
   const DEFAULT_OFFPEAK_RATE = 7;
@@ -1143,7 +1143,10 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
     if (!intervals.length) {
       flowValue.textContent = 'No readings';
       $('gasValue').textContent = 'No readings yet';
-      $('gasMeta').textContent = gas.homeMiniError || 'Octopus gas data is delayed; try Yesterday or refresh later.';
+      $('gasMeta').textContent = gas.homeMiniError
+        || (selectedPeriod === 'today'
+          ? 'Octopus has not returned gas readings for today yet; refresh later.'
+          : 'No settled gas readings were returned for this period. Octopus gas data can lag by 24 hours or more.');
       return;
     }
     const totalKwh = intervals.reduce((sum, row) => sum + Math.max(0, num(row.kwh)), 0);

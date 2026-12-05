@@ -89,6 +89,7 @@ export async function onRequestGet(context) {
     for (const kind of KINDS) {
       const entry = providers[kind];
       if (!entry?.adapter) continue;
+      if (entry.adapter === 'hanchu' && !homeMiniFromIso) continue;
       try {
         const adapter = getAdapter(entry.adapter);
         const creds = entry.creds ? await decryptJson(env.CREDS_KEY, entry.creds) : {};
