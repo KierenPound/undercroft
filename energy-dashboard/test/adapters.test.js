@@ -235,7 +235,7 @@ test('a gas endpoint failure does not discard electricity readings', async () =>
 
 test('Home Mini telemetry authenticates, matches both meters, and normalises Wh to kWh', async () => {
   const requests = [];
-  const readAt = new Date(Math.floor(Date.now() / (30 * 60 * 1000)) * (30 * 60 * 1000)).toISOString();
+  const readAt = '2025-01-01T00:00:00Z';
   globalThis.fetch = async (url, options) => {
     const body = JSON.parse(options.body);
     requests.push({ url: String(url), body, headers: options.headers });
@@ -257,7 +257,10 @@ test('Home Mini telemetry authenticates, matches both meters, and normalises Wh 
       } } });
     }
     return json({ data: {
-      electricity: [{ readAt, consumptionDelta: 1250 }],
+      electricity: [
+        { readAt, consumptionDelta: 1250 },
+        { readAt: '2025-01-01T00:30:00Z', consumptionDelta: 600 }
+      ],
       gas: [{ readAt, consumptionDelta: 450 }]
     } });
   };
@@ -269,8 +272,8 @@ test('Home Mini telemetry authenticates, matches both meters, and normalises Wh 
     serial: 'ELEC1',
     gasMprn: '456',
     gasSerial: 'GAS1',
-    fromIso: new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString(),
-    toIso: new Date(Date.now() + 60 * 60 * 1000).toISOString()
+    fromIso: readAt,
+    toIso: '2025-01-01T01:00:00Z'
   });
 
   assert.equal(requests.length, 3);
@@ -282,7 +285,10 @@ test('Home Mini telemetry authenticates, matches both meters, and normalises Wh 
   assert.equal(result.gas.intervals[0].kwh, 0.45);
   assert.equal(result.gas.intervals[0].source, 'home-mini');
   assert.equal(result.gas.intervals[0].rawConsumption, undefined);
+  assert.equal(Date.parse(result.electricity.intervals[0].start), Date.parse(readAt));
   assert.equal(Date.parse(result.electricity.intervals[0].end) - Date.parse(result.electricity.intervals[0].start), 30 * 60 * 1000);
+  assert.equal(Date.parse(result.electricity.intervals[1].start), Date.parse('2025-01-01T00:30:00Z'));
+  assert.equal(result.electricity.intervals[1].kwh, 0.6);
 });
 
 test('Octopus adapter falls back to Home Mini gas intervals without REST gas conversion', async () => {

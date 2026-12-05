@@ -91,8 +91,8 @@ function telemetryIntervals(readings = []) {
     const readAt = Date.parse(reading?.readAt);
     const delta = Number(reading?.consumptionDelta);
     if (!Number.isFinite(readAt) || !Number.isFinite(delta)) continue;
-    // GraphQL readAt marks the end of a half-hour measurement period.
-    const startMs = Math.ceil(readAt / HALF_HOUR_MS) * HALF_HOUR_MS - HALF_HOUR_MS;
+    // Home Mini readAt identifies the start of its half-hour bucket.
+    const startMs = Math.floor(readAt / HALF_HOUR_MS) * HALF_HOUR_MS;
     const start = new Date(startMs).toISOString();
     const current = buckets.get(start) ?? {
       start,
