@@ -285,6 +285,50 @@ test('Home Mini telemetry authenticates, matches both meters, and normalises Wh 
   assert.equal(Date.parse(result.electricity.intervals[0].end) - Date.parse(result.electricity.intervals[0].start), 30 * 60 * 1000);
 });
 
+test('Octopus adapter falls back to Home Mini gas intervals without REST gas conversion', async () => {
+  const fromIso = '2025-01-01T00:00:00Z';
+  const toIso = '2025-01-02T00:00:00Z';
+  const readAt = '2025-01-01T00:30:00Z';
+  const requests = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const requestedUrl = String(url);
+    requests.push({ url: requestedUrl, options });
+    if (requestedUrl.includes('/graphql/')) {
+      const body = JSON.parse(options.body);
+      if (body.query.includes('obtainKrakenToken')) {
+        return json({ data: { obtainKrakenToken: { token: 'jwt' } } });
+      }
+      if (body.query.includes('HomeMiniDevices')) {
+        return json({ data: { account: { gasAgreements: [{
+          meterPoint: { mprn: '456', meters: [{
+            serialNumber: 'GAS1', smartDevices: [{ deviceId: 'AA-BB-CC-DD-EE-FF-00-11' }]
+          }] }
+        }] } } });
+      }
+      return json({ data: { gas: [{ readAt, consumptionDelta: 450 }] } });
+    }
+    return json({ results: [], next: null });
+  };
+
+  const result = await octopusAdapter.fetch({
+    apiKey: 'sk',
+    accountNumber: 'A-TEST123',
+    gasMprn: '456',
+    gasSerial: 'GAS1',
+    gasUnit: 'm3'
+  }, { fromIso, toIso, homeMiniGasFallbackFromIso: fromIso });
+
+  const telemetryRequest = requests.find(({ url, options }) => url.includes('/graphql/')
+    && JSON.parse(options.body).query.includes('gas: smartMeterTelemetry'));
+  assert.ok(telemetryRequest);
+  assert.equal(Date.parse(JSON.parse(telemetryRequest.options.body).variables.start), Date.parse(fromIso));
+  assert.equal(Date.parse(JSON.parse(telemetryRequest.options.body).variables.end), Date.parse(toIso));
+  assert.equal(result.gas.source, 'home-mini');
+  assert.equal(result.gas.unit, 'kwh');
+  assert.equal(result.gas.intervals[0].kwh, 0.45);
+  assert.equal(result.gas.intervals[0].rawConsumption, undefined);
+});
+
 test('Home Mini partial GraphQL errors keep successful feeds and report the failed feed', async () => {
   const readAt = new Date(Date.now() - 60_000).toISOString();
   let call = 0;

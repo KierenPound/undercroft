@@ -74,12 +74,21 @@ export async function onRequestGet(context) {
     const today = ukDate(new Date());
     const tomorrowDate = new Date(`${today}T00:00:00Z`);
     tomorrowDate.setUTCDate(tomorrowDate.getUTCDate() + 1);
+    const yesterdayDate = new Date(`${today}T00:00:00Z`);
+    yesterdayDate.setUTCDate(yesterdayDate.getUTCDate() - 1);
     const todayStartMs = Date.parse(ukMidnightIso(today));
     const tomorrowStartMs = Date.parse(ukMidnightIso(ukDate(tomorrowDate)));
+    const yesterdayStartMs = Date.parse(ukMidnightIso(ukDate(yesterdayDate)));
     const requestedStartMs = Date.parse(fromIso);
     const requestedEndMs = Date.parse(toIso);
     const homeMiniFromIso = requestedStartMs < tomorrowStartMs && requestedEndMs > todayStartMs
       ? new Date(Math.max(todayStartMs, requestedStartMs)).toISOString()
+      : null;
+    const homeMiniGasFallbackFromIso = requestedStartMs >= yesterdayStartMs
+      && requestedStartMs < todayStartMs
+      && requestedEndMs > requestedStartMs
+      && requestedEndMs <= todayStartMs
+      ? fromIso
       : null;
 
     const providers = project.providers ?? {};
@@ -97,7 +106,10 @@ export async function onRequestGet(context) {
         data[kind] = await adapter.fetch({ ...config, ...creds }, {
           fromIso,
           toIso,
-          ...(entry.adapter === 'octopus' && homeMiniFromIso ? { homeMiniFromIso } : {})
+          ...(entry.adapter === 'octopus' && homeMiniFromIso ? { homeMiniFromIso } : {}),
+          ...(entry.adapter === 'octopus' && homeMiniGasFallbackFromIso
+            ? { homeMiniGasFallbackFromIso }
+            : {})
         });
       } catch (err) {
         data[kind] = { source: entry.adapter, error: err.message };
