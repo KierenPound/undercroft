@@ -35,8 +35,8 @@ async function getJson(url, apiKey) {
 
 /**
  * Extract gas meter identifiers and the currently active tariff from an
- * Octopus account response. Account responses may contain several properties
- * or meters, so return all complete meter candidates for the user to review.
+ * Octopus account response. Agreements can be attached to the meter point or
+ * an individual meter; return every complete meter for the user to review.
  * @param {object} account
  * @param {number} [now]
  * @returns {{mprn: string, serial: string, tariffCode: string|null}[]}
@@ -55,19 +55,25 @@ export function extractGasMeters(account, now = Date.now()) {
       const serial = String(meter?.serial_number ?? '').trim();
       if (!mprn || !serial) continue;
 
-      const agreements = Array.isArray(meter.agreements) ? meter.agreements : [];
-      const active = agreements
+      const pointAgreements = Array.isArray(point.agreements) ? point.agreements : [];
+      const meterAgreements = Array.isArray(meter.agreements) ? meter.agreements : [];
+      const findActive = (agreements) => agreements
         .filter((agreement) => {
           const from = agreement.valid_from ? Date.parse(agreement.valid_from) : -Infinity;
           const to = agreement.valid_to ? Date.parse(agreement.valid_to) : Infinity;
           return from <= now && to > now;
         })
         .sort((a, b) => Date.parse(b.valid_from || 0) - Date.parse(a.valid_from || 0))[0];
-      const agreement = active || meter.current_agreement || agreements[0];
+      const agreement = findActive(pointAgreements) ||
+        findActive(meterAgreements) ||
+        point.current_agreement ||
+        meter.current_agreement ||
+        pointAgreements[0] ||
+        meterAgreements[0];
       meters.push({
         mprn,
         serial,
-        tariffCode: agreement?.tariff_code ?? null
+        tariffCode: agreement?.tariff_code ?? agreement?.tariff?.code ?? null
       });
     }
   }

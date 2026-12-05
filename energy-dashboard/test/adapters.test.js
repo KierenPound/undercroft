@@ -29,13 +29,11 @@ test('extractGasMeters finds the active gas meter and tariff in an account respo
     properties: [{
       gas_meter_points: [{
         mprn: '1234567890',
-        meters: [{
-          serial_number: 'GAS123',
-          agreements: [
-            { tariff_code: 'G-OLD', valid_from: '2023-01-01T00:00:00Z', valid_to: '2024-01-01T00:00:00Z' },
-            { tariff_code: 'G-CURRENT', valid_from: '2024-01-01T00:00:00Z', valid_to: null }
-          ]
-        }]
+        agreements: [
+          { tariff_code: 'G-OLD', valid_from: '2023-01-01T00:00:00Z', valid_to: '2024-01-01T00:00:00Z' },
+          { tariff_code: 'G-CURRENT', valid_from: '2024-01-01T00:00:00Z', valid_to: null }
+        ],
+        meters: [{ serial_number: 'GAS123' }]
       }]
     }]
   }, Date.parse('2025-01-01T00:00:00Z'));
