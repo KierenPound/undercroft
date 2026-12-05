@@ -118,26 +118,27 @@ button { color: inherit; }
 .chart-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; }
 .chart-head h2 { margin:0; font-size:12px; font-weight:750; letter-spacing:.065em; text-transform:uppercase; }
 .chart-layout {
-  display:grid; grid-template-columns:minmax(112px,.2fr) minmax(0,1fr) minmax(145px,.25fr);
-  align-items:stretch; gap:12px;
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(145px,.22fr);
+  align-items:stretch; gap:14px;
 }
+.chart-main { min-width:0; }
 .chart-legend {
-  display:flex; flex-direction:column; justify-content:center; gap:11px;
-  margin:0; padding:4px 0; list-style:none;
+  display:flex; flex-wrap:wrap; justify-content:center; gap:8px 14px;
+  margin:8px 0 0; padding:0; list-style:none;
 }
 .chart-legend li { display:flex; align-items:flex-start; gap:7px; color:var(--muted); font-size:10px; line-height:1.3; }
 .chart-legend-swatch { width:9px; height:9px; flex:0 0 9px; margin-top:2px; border-radius:50%; background:var(--series-color); }
 .chart-holder { position:relative; min-width:0; height:205px; }
-.chart-average-panel {
+.chart-total-panel {
   min-width:0; align-self:stretch; padding:10px; border:1px solid var(--border);
   border-radius:14px; background:var(--panel-soft);
 }
-.chart-average-panel h3 { margin:0; font-size:11px; font-weight:750; }
-.chart-average-note { margin:2px 0 9px; color:var(--muted); font-size:9px; line-height:1.3; }
-.chart-average-list { display:grid; gap:9px; }
-.chart-average-item { display:flex; align-items:flex-start; justify-content:space-between; gap:6px; }
-.chart-average-label { display:flex; align-items:flex-start; gap:6px; min-width:0; color:var(--muted); font-size:9px; line-height:1.3; }
-.chart-average-value { flex:0 0 auto; font-size:10px; font-weight:750; white-space:nowrap; }
+.chart-total-panel h3 { margin:0; font-size:11px; font-weight:750; }
+.chart-total-note { margin:2px 0 9px; color:var(--muted); font-size:9px; line-height:1.3; }
+.chart-total-list { display:grid; gap:9px; }
+.chart-total-item { display:flex; align-items:flex-start; justify-content:space-between; gap:6px; }
+.chart-total-label { display:flex; align-items:flex-start; gap:6px; min-width:0; color:var(--muted); font-size:9px; line-height:1.3; }
+.chart-total-value { flex:0 0 auto; font-size:10px; font-weight:750; white-space:nowrap; }
 .chart-meta { margin-top:5px; color:var(--muted); font-size:10px; }
 .two-card-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
 .two-card-grid .card { margin:0 0 12px; }
@@ -231,7 +232,7 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
   .chart-layout { grid-template-columns:minmax(0,1fr); gap:10px; }
   .chart-legend { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 10px; }
   .chart-holder { height:220px; }
-  .chart-average-list { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 12px; }
+  .chart-total-list { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 12px; }
 }
 @media(max-width:370px) {
   .wrap { padding-inline:10px; }
@@ -323,12 +324,14 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
   <section class="card chart-card" aria-labelledby="profileTitle">
     <div class="chart-head"><h2 id="profileTitle">Half-hourly electricity and gas</h2><span class="meta" id="profileBadge">48 slots</span></div>
     <div class="chart-layout" id="chartLayout">
-      <ul class="chart-legend" id="chartLegend" aria-label="Chart series"></ul>
-      <div class="chart-holder"><canvas id="usageChart" aria-label="Half-hourly electricity and gas profile"></canvas></div>
-      <aside class="chart-average-panel" id="chartAveragePanel" aria-labelledby="chartAverageTitle">
-        <h3 id="chartAverageTitle">Daily average</h3>
-        <p class="chart-average-note" id="chartAverageNote"></p>
-        <div class="chart-average-list" id="chartAverages"></div>
+      <div class="chart-main">
+        <div class="chart-holder"><canvas id="usageChart" aria-label="Half-hourly electricity and gas profile"></canvas></div>
+        <ul class="chart-legend" id="chartLegend" aria-label="Chart series"></ul>
+      </div>
+      <aside class="chart-total-panel" id="chartTotalPanel" aria-labelledby="chartTotalTitle">
+        <h3 id="chartTotalTitle">Daily total</h3>
+        <p class="chart-total-note" id="chartTotalNote"></p>
+        <div class="chart-total-list" id="chartTotals"></div>
       </aside>
     </div>
     <p class="chart-meta" id="chartMeta">Electricity split with Zappi usage and estimated Hanchu charging; gas shown separately.</p>
@@ -1286,11 +1289,11 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
       item.append(swatch, label);
       return item;
     }));
-    $('chartAverages').replaceChildren(...USAGE_SERIES.map((series) => {
+    $('chartTotals').replaceChildren(...USAGE_SERIES.map((series) => {
       const item = document.createElement('div');
-      item.className = 'chart-average-item';
+      item.className = 'chart-total-item';
       const label = document.createElement('span');
-      label.className = 'chart-average-label';
+      label.className = 'chart-total-label';
       const swatch = document.createElement('span');
       swatch.className = 'chart-legend-swatch';
       swatch.setAttribute('aria-hidden', 'true');
@@ -1299,13 +1302,14 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
       name.textContent = series.label;
       label.append(swatch, name);
       const value = document.createElement('strong');
-      value.className = 'chart-average-value';
-      const average = (profile[series.key] || []).reduce((sum, slot) => sum + num(slot), 0);
-      value.textContent = `${fmt(average)} kWh`;
+      value.className = 'chart-total-value';
+      const total = (profile[series.key] || []).reduce((sum, slot) => sum + num(slot), 0) * profile.dates.length;
+      value.textContent = `${fmt(total)} kWh`;
       item.append(label, value);
       return item;
     }));
-    $('chartAverageNote').textContent = profile.dates.length === 1
+    $('chartTotalTitle').textContent = profile.dates.length === 1 ? 'Daily total' : 'Period total';
+    $('chartTotalNote').textContent = profile.dates.length === 1
       ? (profile.dates[0] === ukDate() ? 'Today so far' : 'Selected day')
       : `Across ${profile.dates.length} UK days`;
     if (typeof Chart === 'undefined') {
