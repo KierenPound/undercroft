@@ -1,6 +1,6 @@
 {
   "name": "energy-dashboard",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "description": "Multi-tenant energy dashboard backend: Cloudflare Pages Functions + Supabase, with pluggable provider adapters.",

@@ -112,6 +112,7 @@ test('usage route requests Home Mini telemetry for ranges that include the curre
   const graphqlRequests = requests.filter(({ url }) => url.includes('/graphql/'));
 
   assert.equal(response.status, 200);
+  assert.equal(payload.apiVersion, '0.1.2');
   assert.equal(graphqlRequests.length, 3);
   assert.equal(JSON.parse(graphqlRequests[2].options.body).variables.start, from);
   assert.equal(payload.data.energy.homeMini.electricity.intervals[0].kwh, 0.6);

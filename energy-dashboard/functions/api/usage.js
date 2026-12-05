@@ -12,6 +12,7 @@ import { decryptJson } from '../../src/lib/crypto.js';
 import { requireProject } from '../../src/lib/session.js';
 import { KINDS } from '../../src/lib/providers.js';
 import { getAdapter } from '../../src/adapters/registry.js';
+import { API_VERSION } from '../../src/lib/version.js';
 
 /** Default window when the caller supplies no range: the last 30 days. */
 function defaultFrom() {
@@ -106,6 +107,7 @@ export async function onRequestGet(context) {
 
     return json({
       ok: true,
+      apiVersion: API_VERSION,
       project: { id: project.id, name: project.customer_name ?? null, settings: project.settings ?? {} },
       from: fromIso,
       to: toIso,

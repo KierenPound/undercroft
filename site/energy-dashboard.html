@@ -295,9 +295,9 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
   </section>
 
   <section class="card chart-card" aria-labelledby="profileTitle">
-    <div class="chart-head"><h2 id="profileTitle">Half-hourly electricity</h2><span class="meta" id="profileBadge">48 slots</span></div>
-    <div class="chart-holder"><canvas id="usageChart" aria-label="Half-hourly electricity profile"></canvas></div>
-    <p class="chart-meta" id="chartMeta">Octopus import split with Zappi usage and estimated Hanchu charging.</p>
+    <div class="chart-head"><h2 id="profileTitle">Half-hourly electricity and gas</h2><span class="meta" id="profileBadge">48 slots</span></div>
+    <div class="chart-holder"><canvas id="usageChart" aria-label="Half-hourly electricity and gas profile"></canvas></div>
+    <p class="chart-meta" id="chartMeta">Electricity split with Zappi usage and estimated Hanchu charging; gas shown separately.</p>
   </section>
 
   <div class="two-card-grid">
@@ -633,10 +633,22 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
         method:'POST',
         body:JSON.stringify({ accountNumber })
       });
-      const matches = (response.gasMeters || []).filter((meter) =>
+      const accountMeters = response.gasMeters || [];
+      const matches = accountMeters.filter((meter) =>
         String(meter.mprn) === mprn && String(meter.serial) === serial
       );
-      if (matches.length !== 1 || !matches[0].tariffCode) return;
+      if (matches.length !== 1) {
+        const sameMprn = accountMeters.filter((meter) => String(meter.mprn) === mprn);
+        const note = sameMprn.length
+          ? `Saved meter serial ${serial} does not match the Octopus account serial${sameMprn.length === 1 ? '' : 's'} ${sameMprn.map((meter) => meter.serial).join(', ')} for MPRN ${mprn}.`
+          : `No gas meter with MPRN ${mprn} was found on the Octopus account.`;
+        setStatus('gasLookupStatus', `${note} Check the serial against your bill.`, 'warn');
+        return;
+      }
+      if (!matches[0].tariffCode) {
+        setStatus('gasLookupStatus', 'Octopus found this gas meter but returned no active tariff code.', 'warn');
+        return;
+      }
       if ($('gasTariffCode').value.trim() === matches[0].tariffCode) return;
 
       $('gasTariffCode').value = matches[0].tariffCode;
@@ -677,6 +689,21 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
       const picker = $('gasMeterPicker');
       const choice = $('gasMeterChoice');
       choice.replaceChildren(new Option('Select a meter', ''));
+      const configuredMprn = $('gasMprn').value.trim();
+      const configuredSerial = $('gasSerial').value.trim();
+      const configuredMatch = meters.find((meter) =>
+        String(meter.mprn) === configuredMprn && String(meter.serial) === configuredSerial
+      );
+      if (configuredMatch) {
+        picker.classList.add('hidden');
+        applyGasMeter(configuredMatch);
+        const tariffNote = configuredMatch.tariffCode
+          ? ''
+          : ' Octopus did not return its tariff code; gas consumption can still load, but costs need a tariff code.';
+        setStatus('gasLookupStatus', `Saved gas meter confirmed from the account.${tariffNote}`, 'ok');
+        addLog('Saved Octopus gas meter confirmed from the account.', 'ok');
+        return;
+      }
       if (meters.length > 1) {
         meters.forEach((meter, index) => {
           const tariff = meter.tariffCode ? ` · Tariff ${meter.tariffCode}` : '';
@@ -942,7 +969,7 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
     const dates = [];
     for (let date = startDate; date <= endDate; date = shiftDate(date, 1)) {
       dates.push(date);
-      slotsByDay.set(date, Array.from({ length:48 }, () => ({ home:0, battery:0, ev:0, measured:false })));
+      slotsByDay.set(date, Array.from({ length:48 }, () => ({ home:0, battery:0, ev:0, gas:0, measured:false })));
     }
     const evBySlot = new Map();
     for (const row of ev.intervals || []) {
@@ -956,6 +983,15 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
       const key = halfHourKey(row.start);
       evBySlot.set(key, (evBySlot.get(key) || 0) + kwh);
       daySlots[index].ev += kwh;
+    }
+    for (const row of energy.gas?.intervals || []) {
+      const instant = Date.parse(row.start);
+      if (!Number.isFinite(instant)) continue;
+      const local = ukParts(instant);
+      const daySlots = slotsByDay.get(local.date);
+      if (!daySlots) continue;
+      const index = Math.floor(local.minutes / 30);
+      daySlots[index].gas += Math.max(0, num(row.kwh));
     }
 
     const baseLoad = Math.max(0, num(settings.baseLoad, .2));
@@ -1012,11 +1048,12 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
 
     const divisor = Math.max(1, dates.length);
     const summed = Array.from({ length:48 }, (_, index) => {
-      const item = { home:0, battery:0, ev:0 };
+      const item = { home:0, battery:0, ev:0, gas:0 };
       for (const daySlots of slotsByDay.values()) {
         item.home += daySlots[index].home;
         item.battery += daySlots[index].battery;
         item.ev += daySlots[index].ev;
+        item.gas += daySlots[index].gas;
       }
       return item;
     });
@@ -1025,6 +1062,7 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
       home:summed.map((item) => item.home / divisor),
       battery:summed.map((item) => item.battery / divisor),
       ev:summed.map((item) => item.ev / divisor),
+      gas:summed.map((item) => item.gas / divisor),
       measuredSlots,
       dates
     };
@@ -1185,12 +1223,14 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
   function renderUsageChart(profile, settings) {
     if (usageChart) usageChart.destroy();
     const canvas = $('usageChart');
-    const hasValues = profile.measuredSlots > 0 || profile.ev.some((value) => value > 0);
+    const hasValues = profile.measuredSlots > 0
+      || profile.ev.some((value) => value > 0)
+      || profile.gas.some((value) => value > 0);
     canvas.classList.toggle('hidden', !hasValues);
     if (!hasValues || typeof Chart === 'undefined') {
-      $('chartMeta').textContent = profile.measuredSlots
+      $('chartMeta').textContent = hasValues
         ? 'Chart library unavailable; readings were fetched successfully.'
-        : 'No half-hourly import readings for this period yet. Octopus data can arrive a day or two late.';
+        : 'No half-hourly electricity or gas readings for this period yet. Octopus data can arrive a day or two late.';
       return;
     }
     const offPeakBand = {
@@ -1218,7 +1258,8 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
       data:{ labels:profile.labels, datasets:[
         { label:'Other import', data:profile.home, backgroundColor:COLORS.homeLow, stack:'energy', borderRadius:2 },
         { label:'Hanchu charge (estimated)', data:profile.battery, backgroundColor:COLORS.battery, stack:'energy', borderRadius:2 },
-        { label:'Zappi energy', data:profile.ev, backgroundColor:COLORS.ev, stack:'energy', borderRadius:2 }
+        { label:'Zappi energy', data:profile.ev, backgroundColor:COLORS.ev, stack:'energy', borderRadius:2 },
+        { label:'Gas usage', data:profile.gas, backgroundColor:'#8ecae6', stack:'gas', borderRadius:2 }
       ] },
       plugins:[offPeakBand],
       options:{
@@ -1235,7 +1276,7 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
     });
     $('chartMeta').textContent = profile.dates.length > 1
       ? `Average half-hour slot across ${profile.dates.length} UK day(s); shaded slots are off-peak.`
-      : 'Scrub or tap a bar for exact kWh. Shaded slots are off-peak; battery split is estimated.';
+      : 'Electricity and gas bars are side by side; tap a bar for kWh. Shaded slots are off-peak; battery split is estimated.';
   }
   function renderDashboard(result, from, to) {
     cachedResult = result;
@@ -1283,7 +1324,11 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
       const key = cacheId(projectId, from, to);
       const entry = cache[key];
       if (!entry?.payload) return null;
-      const ttl = to >= ukDate() ? 3 * 60 * 1000 : 8 * 60 * 60 * 1000;
+      const energy = entry.payload.data?.energy;
+      const hasOctopusReadings = (energy?.intervals?.length || 0) > 0
+        || (energy?.gas?.intervals?.length || 0) > 0;
+      const ttl = to >= ukDate() ? 3 * 60 * 1000
+        : hasOctopusReadings ? 8 * 60 * 60 * 1000 : 15 * 60 * 1000;
       if (!Number.isFinite(entry.savedAt) || Date.now() - entry.savedAt > ttl) return null;
       return entry.payload;
     } catch {
@@ -1314,9 +1359,10 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
     const result = aggregate(payload, getSettings(), from, to);
     renderDashboard(result, from, to);
     const intervalCount = result.energy.intervals?.length || 0;
+    const apiVersion = payload.apiVersion ? `API v${payload.apiVersion}` : 'API version unavailable';
     setStatus('usageStatus', result.energy.error
-      ? `Octopus electricity unavailable: ${result.energy.error}`
-      : `Updated ${new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})} · ${intervalCount} Octopus intervals`,
+      ? `Octopus electricity unavailable: ${result.energy.error} · ${apiVersion}`
+      : `Updated ${new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})} · ${apiVersion} · ${intervalCount} Octopus intervals`,
     result.energy.error ? 'warn' : 'ok');
     result.errors.forEach((message) => addLog(message, 'warn'));
     return result;
@@ -1335,7 +1381,8 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
         const cached = readUsageCache(project.id, from, to);
         if (cached) {
           renderPayload(cached, from, to);
-          setStatus('usageStatus', 'Loaded recent cached readings · use refresh for new data.', 'ok');
+          const cachedVersion = cached.apiVersion ? `API v${cached.apiVersion}` : 'API version unavailable';
+          setStatus('usageStatus', `Loaded recent cached readings from ${cachedVersion} · refresh to check the live API version.`, 'ok');
           return;
         }
       }
