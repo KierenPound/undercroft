@@ -6,6 +6,21 @@ import { encodeProviders } from '../src/lib/providers.js';
 
 const CREDS_KEY = 'test-provider-credentials-key';
 
+test('Octopus account number is project config while its API key stays encrypted', async () => {
+  const updated = await encodeProviders(CREDS_KEY, {
+    energy: {
+      adapter: 'octopus',
+      config: { accountNumber: 'A-TEST123' },
+      creds: { apiKey: 'secret-api-key' }
+    }
+  });
+
+  assert.deepEqual(updated.energy.config, { accountNumber: 'A-TEST123' });
+  assert.deepEqual(await decryptJson(CREDS_KEY, updated.energy.creds), {
+    apiKey: 'secret-api-key'
+  });
+});
+
 test('provider updates preserve credentials omitted from the update', async () => {
   const existing = {
     energy: {

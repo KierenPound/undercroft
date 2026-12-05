@@ -272,8 +272,8 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
       <div class="flow-node ev" title="Zappi energy from myenergi half-hourly data">
         <span class="node-icon" aria-hidden="true">●</span><span class="node-name">Zappi · period</span><span class="node-value" id="evValue">--</span>
       </div>
-      <div class="flow-node gas" title="Gas integration is not configured">
-        <span class="node-icon" aria-hidden="true">●</span><span class="node-name">Gas</span><span class="node-value">Not connected</span>
+      <div class="flow-node gas" title="Octopus gas readings for the selected period">
+        <span class="node-icon" aria-hidden="true">●</span><span class="node-name">Gas</span><span class="node-value" id="flowGasValue">Not configured</span>
       </div>
     </div>
     <p class="flow-note">Power readings are from Hanchu’s latest status response. Lines show system relationships, not measured direction.</p>
@@ -344,6 +344,7 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
           <div class="group-title">Octopus Energy</div>
           <div class="field-grid">
             <label class="field"><span class="label">Octopus API key</span><input id="octopusKey" type="password" autocomplete="new-password" placeholder="Leave blank to keep saved key"></label>
+            <label class="field"><span class="label">Octopus account number</span><input id="octopusAccountNumber" type="text" autocomplete="off" placeholder="e.g. A-ABC12345"></label>
             <label class="field"><span class="label">Import MPAN</span><input id="octopusMpan" type="text" autocomplete="off" placeholder="13-digit MPAN"></label>
             <label class="field"><span class="label">Meter serial</span><input id="octopusSerial" type="text" autocomplete="off" placeholder="Meter serial number"></label>
             <label class="field"><span class="label">Tariff code</span><input id="octopusTariff" type="text" autocomplete="off" placeholder="Optional, used for costs"></label>
@@ -357,7 +358,8 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
               <select id="gasUnit"><option value="m3">Cubic metres (m³, usually SMETS2)</option><option value="kwh">kWh (some SMETS1 meters)</option></select>
             </label>
           </div>
-          <p class="hint">Gas REST readings are usually delayed by at least a day. SMETS2 m³ readings are converted to kWh using the standard correction and calorific-value formula.</p>
+          <div class="actions"><button class="btn btn-secondary" id="autoFillGasBtn" type="button">Auto-fill gas details</button><span class="status" id="gasLookupStatus" role="status" aria-live="polite"></span></div>
+          <p class="hint">Auto-fill uses your saved Octopus API key and account number. Confirm the meter unit: gas REST readings are usually delayed by at least a day; SMETS2 m³ readings are converted to kWh using the standard correction and calorific-value formula.</p>
           <div class="group-title">Hanchu Battery (optional)</div>
           <div class="field-grid">
             <label class="field"><span class="label">Hanchu account</span><input id="hanchuAccount" type="text" autocomplete="username"></label>
@@ -593,6 +595,7 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
   }
   function applyProviderConfig(providers) {
     const energy = providers?.energy?.config || {};
+    if (energy.accountNumber) $('octopusAccountNumber').value = energy.accountNumber;
     if (energy.mpan) $('octopusMpan').value = energy.mpan;
     if (energy.serial) $('octopusSerial').value = energy.serial;
     if (energy.tariffCode) $('octopusTariff').value = energy.tariffCode;
@@ -607,12 +610,43 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
     if (ev.hub) $('myenergiHub').value = ev.hub;
     if (ev.serial) $('myenergiSerial').value = ev.serial;
   }
+  async function lookupGasDetails() {
+    setStatus('gasLookupStatus', '');
+    const button = $('autoFillGasBtn');
+    button.disabled = true;
+    try {
+      if (!token || !project) throw new Error('Connect to your project first.');
+      const accountNumber = $('octopusAccountNumber').value.trim();
+      if (!accountNumber) throw new Error('Enter your Octopus account number first.');
+      const response = await api('/api/octopus/account', {
+        method:'POST',
+        body:JSON.stringify({ accountNumber })
+      });
+      const meters = response.gasMeters || [];
+      if (!meters.length) throw new Error('No gas meter details were returned for this account.');
+      const meter = meters[0];
+      $('gasMprn').value = meter.mprn || '';
+      $('gasSerial').value = meter.serial || '';
+      $('gasTariffCode').value = meter.tariffCode || '';
+      const message = meters.length > 1
+        ? `Found ${meters.length} gas meters; filled the first. Please verify it is yours. Confirm the meter unit before saving.`
+        : 'Gas meter details filled. Confirm the meter unit, then save settings.';
+      setStatus('gasLookupStatus', message, 'ok');
+      addLog('Octopus gas meter details looked up from the account.', 'ok');
+    } catch (error) {
+      setStatus('gasLookupStatus', error.message, 'error');
+      addLog(error.message, 'error');
+    } finally {
+      button.disabled = false;
+    }
+  }
   async function saveSettings() {
     setStatus('saveStatus', '');
     try {
       if (!token || !project) throw new Error('Connect to your project before saving.');
       const providers = {};
       const octopusApiKey = $('octopusKey').value.trim();
+      const accountNumber = $('octopusAccountNumber').value.trim();
       const mpan = $('octopusMpan').value.trim();
       const serial = $('octopusSerial').value.trim();
       const tariffCode = $('octopusTariff').value.trim();
@@ -621,14 +655,15 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
       const gasTariffCode = $('gasTariffCode').value.trim();
       const gasUnit = $('gasUnit').value;
       const hasGasSetup = Boolean(gasMprn || gasSerial || gasTariffCode);
-      if (octopusApiKey || mpan || serial || tariffCode || hasGasSetup) {
+      if (octopusApiKey || accountNumber || mpan || serial || tariffCode || hasGasSetup) {
         if ((mpan || serial) && (!mpan || !serial)) throw new Error('Octopus electricity needs both an import MPAN and meter serial.');
         if (hasGasSetup && (!gasMprn || !gasSerial)) throw new Error('Gas setup needs both an MPRN and gas meter serial.');
         const old = project.providers?.energy;
-        if (!mpan && !serial && !hasGasSetup) throw new Error('Enter electricity meter details or gas meter details for Octopus.');
+        if (!mpan && !serial && !hasGasSetup && !accountNumber) throw new Error('Enter an Octopus account number or meter details.');
         providers.energy = {
           adapter:'octopus',
           config:{
+            ...(accountNumber ? { accountNumber } : {}),
             ...(mpan ? { mpan } : {}),
             ...(serial ? { serial } : {}),
             ...(tariffCode ? { tariffCode } : {}),
@@ -962,19 +997,23 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
   }
   function renderGas(gas) {
     const intervals = gas?.intervals || [];
+    const flowValue = $('flowGasValue');
     $('gasValue').textContent = '—';
     $('gasCost').textContent = '—';
     $('gasStandingCost').textContent = '—';
     if (!gas) {
+      flowValue.textContent = 'Not configured';
       $('gasMeta').textContent = 'Add gas meter details in settings to show Octopus readings.';
       return;
     }
     if (gas.error) {
+      flowValue.textContent = 'Unavailable';
       $('gasValue').textContent = 'Unavailable';
       $('gasMeta').textContent = gas.error;
       return;
     }
     if (!intervals.length) {
+      flowValue.textContent = 'No readings';
       $('gasValue').textContent = 'No readings yet';
       $('gasMeta').textContent = 'Octopus gas data is delayed; try Yesterday or refresh later.';
       return;
@@ -1005,6 +1044,7 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
       else standingCost += rate / 100;
     }
     const totalComplete = unitRatesComplete && standingRatesComplete;
+    flowValue.textContent = `${fmt(totalKwh)} kWh`;
     $('gasValue').textContent = `${fmt(totalKwh)} kWh`;
     $('gasCost').textContent = totalComplete
       ? fmtMoney(unitCost + standingCost)
@@ -1253,6 +1293,7 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
     $('gasValue').textContent = '—';
     $('gasCost').textContent = '—';
     $('gasStandingCost').textContent = '—';
+    $('flowGasValue').textContent = 'Not configured';
     $('gasMeta').textContent = 'Add gas meter details in settings to show Octopus readings.';
     $('socRing').style.setProperty('--soc', 0);
     $('exportCredit').textContent = 'Not connected';
@@ -1280,6 +1321,7 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
     }));
     $('disconnectBtn').addEventListener('click', forgetProject);
     $('saveSettingsBtn').addEventListener('click', saveSettings);
+    $('autoFillGasBtn').addEventListener('click', lookupGasDetails);
     $('fetchBtn').addEventListener('click', () => {
       selectedPeriod = 'custom';
       for (const button of document.querySelectorAll('.period-tab')) button.setAttribute('aria-pressed','false');

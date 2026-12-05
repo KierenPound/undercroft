@@ -21,15 +21,73 @@ const basic = (apiKey) => 'Basic ' + btoa(apiKey + ':');
 async function getJson(url, apiKey) {
   const res = await fetch(url, { headers: { Authorization: basic(apiKey) } });
   if (!res.ok) {
+    const isAccountLookup = url.includes('/accounts/');
     const hint =
       res.status === 401 ? 'check the API key' :
-      res.status === 403 ? 'this key has no access to that MPAN' :
-      res.status === 404 ? 'check the MPAN, meter serial and tariff' :
+      res.status === 403 ? (isAccountLookup ? 'this key has no access to that account' : 'this key has no access to that meter') :
+      res.status === 404 ? (isAccountLookup ? 'check the account number' : 'check the MPAN, meter serial and tariff') :
       'unexpected response';
     throw new ApiError(res.status >= 400 && res.status < 500 ? res.status : 502,
       `Octopus request failed (HTTP ${res.status}) — ${hint}.`);
   }
   return res.json();
+}
+
+/**
+ * Extract gas meter identifiers and the currently active tariff from an
+ * Octopus account response. Account responses may contain several properties
+ * or meters, so return all complete meter candidates for the user to review.
+ * @param {object} account
+ * @param {number} [now]
+ * @returns {{mprn: string, serial: string, tariffCode: string|null}[]}
+ */
+export function extractGasMeters(account, now = Date.now()) {
+  const properties = Array.isArray(account?.properties) ? account.properties : [];
+  const points = [
+    ...(Array.isArray(account?.gas_meter_points) ? account.gas_meter_points : []),
+    ...properties.flatMap((property) => property?.gas_meter_points ?? [])
+  ];
+  const meters = [];
+
+  for (const point of points) {
+    const mprn = String(point?.mprn ?? '').trim();
+    for (const meter of point?.meters ?? []) {
+      const serial = String(meter?.serial_number ?? '').trim();
+      if (!mprn || !serial) continue;
+
+      const agreements = Array.isArray(meter.agreements) ? meter.agreements : [];
+      const active = agreements
+        .filter((agreement) => {
+          const from = agreement.valid_from ? Date.parse(agreement.valid_from) : -Infinity;
+          const to = agreement.valid_to ? Date.parse(agreement.valid_to) : Infinity;
+          return from <= now && to > now;
+        })
+        .sort((a, b) => Date.parse(b.valid_from || 0) - Date.parse(a.valid_from || 0))[0];
+      const agreement = active || meter.current_agreement || agreements[0];
+      meters.push({
+        mprn,
+        serial,
+        tariffCode: agreement?.tariff_code ?? null
+      });
+    }
+  }
+
+  return [...new Map(meters.map((meter) => [`${meter.mprn}:${meter.serial}`, meter])).values()];
+}
+
+/**
+ * Look up gas meter details using the Octopus account endpoint.
+ * @param {{apiKey: string, accountNumber: string}} args
+ * @returns {Promise<{mprn: string, serial: string, tariffCode: string|null}[]>}
+ */
+export async function fetchAccountGasMeters({ apiKey, accountNumber }) {
+  if (!apiKey) throw new ApiError(400, 'Octopus: saved API key is required.');
+  if (!accountNumber) throw new ApiError(400, 'Octopus: account number is required.');
+  const account = await getJson(
+    `${BASE}/accounts/${encodeURIComponent(accountNumber.trim())}/`,
+    apiKey
+  );
+  return extractGasMeters(account);
 }
 
 /**

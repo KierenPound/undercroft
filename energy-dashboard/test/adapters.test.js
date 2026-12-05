@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 
 import {
   productCodeFromTariff,
+  extractGasMeters,
+  fetchAccountGasMeters,
   fetchConsumption,
   fetchGasConsumption,
   fetchRates,
@@ -20,6 +22,54 @@ test('productCodeFromTariff extracts the product from a tariff code', () => {
   assert.equal(productCodeFromTariff('E-1R-AGILE-24-04-01-A'), 'AGILE-24-04-01');
   assert.equal(productCodeFromTariff(''), '');
   assert.equal(productCodeFromTariff('nonsense'), '');
+});
+
+test('extractGasMeters finds the active gas meter and tariff in an account response', () => {
+  const meters = extractGasMeters({
+    properties: [{
+      gas_meter_points: [{
+        mprn: '1234567890',
+        meters: [{
+          serial_number: 'GAS123',
+          agreements: [
+            { tariff_code: 'G-OLD', valid_from: '2023-01-01T00:00:00Z', valid_to: '2024-01-01T00:00:00Z' },
+            { tariff_code: 'G-CURRENT', valid_from: '2024-01-01T00:00:00Z', valid_to: null }
+          ]
+        }]
+      }]
+    }]
+  }, Date.parse('2025-01-01T00:00:00Z'));
+
+  assert.deepEqual(meters, [{
+    mprn: '1234567890',
+    serial: 'GAS123',
+    tariffCode: 'G-CURRENT'
+  }]);
+});
+
+test('fetchAccountGasMeters calls the authenticated account endpoint', async () => {
+  let requestedUrl = '';
+  let authorization = '';
+  globalThis.fetch = async (url, options) => {
+    requestedUrl = String(url);
+    authorization = options.headers.Authorization;
+    return json({
+      properties: [{
+        gas_meter_points: [{
+          mprn: '1234567890',
+          meters: [{ serial_number: 'GAS123', agreements: [{ tariff_code: 'G-TARIFF' }] }]
+        }]
+      }]
+    });
+  };
+
+  const meters = await fetchAccountGasMeters({ apiKey: 'sk_test', accountNumber: 'A-TEST123' });
+
+  assert.match(requestedUrl, /\/accounts\/A-TEST123\/$/);
+  assert.equal(authorization, `Basic ${btoa('sk_test:')}`);
+  assert.equal(meters[0].mprn, '1234567890');
+  assert.equal(meters[0].serial, 'GAS123');
+  assert.equal(meters[0].tariffCode, 'G-TARIFF');
 });
 
 test('fetchConsumption follows the pagination link', async () => {
