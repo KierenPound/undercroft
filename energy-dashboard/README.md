@@ -36,6 +36,14 @@ public/               Cloudflare Pages output: a redirect to the customer page
 
 The page needs no changes.
 
+The Octopus adapter can optionally fetch gas alongside electricity when the
+`energy` provider config includes `gasMprn`, `gasSerial`, `gasTariffCode`, and
+`gasUnit` (`m3` for cubic-metre readings or `kwh` for meters already reporting
+kWh). Gas unit rates and standing charges are fetched from the gas tariff API;
+SMETS2 m³ readings are converted to kWh. Octopus gas intervals can lag by a
+day or more. Hanchu currently supplies live power readings and daily battery
+charge/discharge counters, but not a mapped daily whole-house kWh total.
+
 ## Run the tests
 
 ```

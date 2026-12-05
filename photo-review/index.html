@@ -133,19 +133,19 @@ const state = { node: null, page: 1, size: 32, data: null, lbNode: null, selecte
 const childrenCache = new Map();
 
 async function api(path, options) {
-  const response = await fetch(path, options);
+  const response = await fetch(path, { cache: 'no-store', ...options });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error || `Request failed (${response.status})`);
   return body;
 }
 
-function toast(message, isError) {
+function toast(message, isError, sticky) {
   const el = document.getElementById('toast');
   el.textContent = message;
   el.classList.toggle('err', Boolean(isError));
   el.classList.add('show');
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => el.classList.remove('show'), 2600);
+  if (!sticky) toast.timer = setTimeout(() => el.classList.remove('show'), 2600);
 }
 
 function makeNodeRow(folder, depth) {
@@ -395,6 +395,11 @@ function makeCard(photo, data) {
 }
 
 async function moveNodes(nodes, target, card, folderId) {
+  const bulkButtons = ['bulkDelete', 'bulkMisc', 'bulkFolderGo']
+    .map((id) => document.getElementById(id));
+  bulkButtons.forEach((btn) => { if (btn) btn.disabled = true; });
+  const label = destinationLabel(target, folderId);
+  toast(`Moving ${nodes.length} photo${nodes.length === 1 ? '' : 's'} to ${label}…`, false, true);
   try {
     const payload = { nodes, target };
     if (folderId) payload.folder = folderId;
@@ -405,23 +410,22 @@ async function moveNodes(nodes, target, card, folderId) {
     });
     const moved = new Set(result.moved || []);
     moved.forEach((node) => state.selected.delete(node));
-    if (card && moved.has(card.dataset.node)) card.remove();
-    if (state.data) {
-      state.data.photos = state.data.photos.filter((item) => !moved.has(item.node));
-      state.data.total = Math.max(0, state.data.total - moved.size);
-      document.getElementById('paneCount').textContent = `${state.data.total} photo${state.data.total === 1 ? '' : 's'}`;
-    }
-    updateBulkBar();
-    if (moved.size) {
-      toast(`Moved ${moved.size} to ${destinationLabel(target, folderId)}.`);
-    }
     const failed = result.failed || [];
+    if (moved.size) {
+      if (state.lbNode && moved.has(state.lbNode)) closeLightbox();
+      // Re-fetch the folder so the moved photos vanish from view.
+      await loadFolder();
+      toast(`Moved ${moved.size} to ${label}.`);
+    }
     if (failed.length) {
       toast(`Could not move ${failed[0].node.split('/').pop()}: ${failed[0].error}`, true);
+    } else if (!moved.size) {
+      toast('Nothing to move.', true);
     }
-    if (state.lbNode && moved.has(state.lbNode)) closeLightbox();
   } catch (error) {
     toast(error.message, true);
+  } finally {
+    updateBulkBar();
   }
 }
 

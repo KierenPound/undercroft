@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import {
   productCodeFromTariff,
   fetchConsumption,
+  fetchGasConsumption,
   fetchRates,
+  fetchGasRates,
   octopusAdapter
 } from '../src/adapters/octopus.js';
 import { hanchuAdapter } from '../src/adapters/hanchu.js';
@@ -63,6 +65,123 @@ test('fetchRates tolerates a missing night-rate endpoint', async () => {
   assert.equal(rates.standard.length, 1);
   assert.equal(rates.standard[0].value_inc_vat, 24.5);
   assert.deepEqual(rates.night, []);
+});
+
+test('fetchGasConsumption converts cubic metres to billable kWh', async () => {
+  let requestedUrl = '';
+  globalThis.fetch = async (url) => {
+    requestedUrl = String(url);
+    return json({
+      results: [{
+        interval_start: '2025-01-01T00:00:00Z',
+        interval_end: '2025-01-01T00:30:00Z',
+        consumption: 1.2
+      }],
+      next: null
+    });
+  };
+
+  const rows = await fetchGasConsumption({
+    apiKey: 'sk',
+    mprn: '1234567890',
+    serial: 'GAS1',
+    fromIso: 'a',
+    toIso: 'b',
+    unit: 'm3'
+  });
+
+  assert.match(requestedUrl, /gas-meter-points\/1234567890\/meters\/GAS1\/consumption/);
+  assert.equal(rows[0].rawConsumption, 1.2);
+  assert.equal(rows[0].kwh, Math.round(1.2 * (1.02264 * 39.4 / 3.6) * 1000) / 1000);
+});
+
+test('fetchGasConsumption leaves SMETS1 kWh readings unchanged', async () => {
+  globalThis.fetch = async () => json({
+    results: [{
+      interval_start: '2025-01-01T00:00:00Z',
+      interval_end: '2025-01-01T00:30:00Z',
+      consumption: 0.42
+    }],
+    next: null
+  });
+
+  const rows = await fetchGasConsumption({
+    apiKey: 'sk', mprn: '123', serial: 'GAS1', fromIso: 'a', toIso: 'b', unit: 'kwh'
+  });
+
+  assert.equal(rows[0].kwh, 0.42);
+});
+
+test('fetchGasRates retrieves unit rates and standing charges', async () => {
+  const requestedUrls = [];
+  globalThis.fetch = async (url) => {
+    requestedUrls.push(String(url));
+    return json({ results: [{ valid_from: '2025-01-01T00:00:00Z', valid_to: null, value_inc_vat: 6.5 }] });
+  };
+
+  const rates = await fetchGasRates({
+    apiKey: 'sk',
+    productCode: 'VARIABLE-24-04-03',
+    tariffCode: 'G-1R-VARIABLE-24-04-03-A',
+    fromIso: 'a',
+    toIso: 'b'
+  });
+
+  assert.equal(rates.unit[0].value_inc_vat, 6.5);
+  assert.equal(rates.standing[0].value_inc_vat, 6.5);
+  assert.ok(requestedUrls.some((url) => url.includes('/gas-tariffs/') && url.includes('/standard-unit-rates/')));
+  assert.ok(requestedUrls.some((url) => url.includes('/gas-tariffs/') && url.includes('/standing-charges/')));
+});
+
+test('octopus adapter fetches gas when electricity meter details are absent', async () => {
+  globalThis.fetch = async (url) => {
+    assert.match(String(url), /gas-meter-points/);
+    return json({
+      results: [{
+        interval_start: '2025-01-01T00:00:00Z',
+        interval_end: '2025-01-01T00:30:00Z',
+        consumption: 1
+      }],
+      next: null
+    });
+  };
+
+  const result = await octopusAdapter.fetch({
+    apiKey: 'sk',
+    gasMprn: '123',
+    gasSerial: 'GAS1',
+    gasUnit: 'm3'
+  }, { fromIso: 'a', toIso: 'b' });
+
+  assert.match(result.error, /electricity MPAN and meter serial/);
+  assert.equal(result.gas.intervals[0].kwh, Math.round((1.02264 * 39.4 / 3.6) * 1000) / 1000);
+});
+
+test('a gas endpoint failure does not discard electricity readings', async () => {
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/gas-meter-points/')) {
+      return new Response('', { status: 404 });
+    }
+    return json({
+      results: [{
+        interval_start: '2025-01-01T00:00:00Z',
+        interval_end: '2025-01-01T00:30:00Z',
+        consumption: 0.25
+      }],
+      next: null
+    });
+  };
+
+  const result = await octopusAdapter.fetch({
+    apiKey: 'sk',
+    mpan: '123',
+    serial: 'ELEC1',
+    gasMprn: '456',
+    gasSerial: 'GAS1'
+  }, { fromIso: 'a', toIso: 'b' });
+
+  assert.equal(result.intervals[0].kwh, 0.25);
+  assert.match(result.gas.error, /HTTP 404/);
 });
 
 test('octopus adapter demands an API key before calling out', async () => {

@@ -11,7 +11,7 @@ export const KINDS = ['energy', 'battery', 'ev'];
  *  `config`; anything else in a provider entry is treated as a secret and
  *  stored encrypted in `creds`. */
 export const CONFIG_KEYS = {
-  energy: ['mpan', 'serial', 'tariffCode'],
+  energy: ['mpan', 'serial', 'tariffCode', 'gasMprn', 'gasSerial', 'gasTariffCode', 'gasUnit'],
   battery: ['account', 'sn'],
   ev: ['hub', 'serial']
 };

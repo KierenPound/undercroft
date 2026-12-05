@@ -8,242 +8,431 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
 :root {
-  --bg: #0b1220; --panel: #111a2b; --panel-2: #16213a; --text: #e8eefc;
-  --muted: #93a4c4; --border: #22304d; --accent: #ec0f9a; --accent-2: #38bdf8;
-  --shadow: 0 10px 30px rgba(0,0,0,.24); --radius: 14px;
-  --home-low: #06b6d4; --battery: #10b981; --ev: #6366f1; --standard: #ec0f9a;
-  --export: #f59e0b;
-}
-html[data-theme="light"] {
-  --bg: linear-gradient(180deg,#f5f1e8 0%,#ede6d6 100%); --panel: #fff;
-  --panel-2: #f7f4ec; --text: #1b232d; --muted: #6b6a5e; --border: #e3dccb;
-  --accent: #5b7c6a; --accent-2: #5b7c6a; --shadow: 0 10px 30px rgba(91,124,106,.12);
+  color-scheme: light;
+  --bg: #f2f0e8;
+  --panel: #fffefa;
+  --panel-soft: #f8f7f1;
+  --text: #202a24;
+  --muted: #70776e;
+  --border: #e0e2d8;
+  --accent: #5b7c6a;
+  --accent-dark: #385747;
+  --sage-soft: #e8eee8;
+  --solar: #d69a2d;
+  --battery: #258a68;
+  --grid: #5881a0;
+  --home: #657469;
+  --ev: #4e7e9b;
+  --shadow: 0 8px 24px rgba(52,68,55,.08);
+  --radius: 20px;
 }
 * { box-sizing: border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
-.wrap { max-width:1200px; margin:auto; padding:18px 18px 60px; }
-a { color:var(--accent-2); }
-.brand-bar { display:flex; justify-content:space-between; align-items:center; padding:8px 0 16px; }
-.brand { color:var(--accent); font-size:12px; font-weight:700; letter-spacing:.14em; text-decoration:none; text-transform:uppercase; }
-.subtle,.hint,.meta { color:var(--muted); }
-.subtle { font-size:12px; }
-.topbar { display:flex; align-items:center; gap:14px; flex-wrap:wrap; padding:8px 0 18px; }
-.topbar h1 { font-size:22px; margin:0; }
-.topbar .sub { color:var(--muted); font-size:13px; }
-.spacer { flex:1; }
-.card,.panel { background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); box-shadow:var(--shadow); margin-bottom:16px; }
-.panel>summary { cursor:pointer; list-style:none; padding:15px 18px; display:flex; gap:12px; align-items:baseline; flex-wrap:wrap; }
-.panel>summary::-webkit-details-marker { display:none; }
-.panel>summary:before { content:"▸"; color:var(--accent-2); }
-.panel[open]>summary:before { transform:rotate(90deg); }
-.panel-title { font-weight:650; }
-.panel-sub,.hint { font-size:12px; color:var(--muted); }
-.panel-body { padding:5px 18px 20px; border-top:1px solid var(--border); }
-.card-body { padding:16px 18px 20px; }
-.group-title { margin:16px 0 10px; color:var(--muted); font-size:12px; font-weight:650; letter-spacing:.08em; text-transform:uppercase; }
-.group-title:first-child { margin-top:5px; }
-.field-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; }
-.field { display:flex; flex-direction:column; gap:6px; }
-.label { font-size:12.5px; font-weight:600; }
-input[type="text"],input[type="password"],input[type="number"],input[type="date"],input[type="time"] {
-  width:100%; padding:9px 11px; border-radius:10px; background:var(--panel-2);
-  border:1px solid var(--border); color:var(--text); font-family:inherit; font-size:13.5px; outline:none;
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
 }
-input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248,.14); }
-.actions { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:16px; }
-.btn,.icon-btn { border:1px solid var(--border); border-radius:10px; padding:9px 14px; cursor:pointer; font-family:inherit; font-size:13px; font-weight:600; }
-.btn-primary { background:linear-gradient(135deg,var(--accent),var(--accent-2)); color:white; border:0; }
-.btn-secondary,.icon-btn { background:var(--panel-2); color:var(--text); }
-.btn:disabled { opacity:.5; cursor:not-allowed; }
-.status { min-height:1.5em; font-size:12.5px; color:var(--muted); }
-.status[data-kind="error"] { color:#dc2626; }
-.status[data-kind="ok"] { color:#059669; }
-.status[data-kind="warn"] { color:#d97706; }
-.project-chip { border:1px solid var(--border); background:var(--panel-2); border-radius:999px; padding:6px 11px; color:var(--muted); font-size:12px; }
-.project-chip[data-state="ok"] { color:#059669; }
-.kpi-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(165px,1fr)); gap:12px; margin-bottom:16px; }
-.kpi { position:relative; overflow:hidden; background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); padding:14px 15px; box-shadow:var(--shadow); }
-.kpi:after { content:""; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--kpi-color,var(--accent-2)); }
-.kpi-label { color:var(--muted); font-size:11px; font-weight:650; letter-spacing:.06em; text-transform:uppercase; }
-.kpi-value { margin-top:6px; font-size:24px; font-weight:700; }
-.kpi-share { color:var(--muted); font-size:12px; margin-top:3px; }
-.chart-row { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:16px; align-items:stretch; margin-bottom:16px; }
-.chart-card { padding:16px 18px 19px; margin-bottom:0; }
-.chart-head { display:flex; gap:12px; flex-wrap:wrap; align-items:baseline; margin-bottom:12px; }
-.chart-head h2 { margin:0; font-size:15px; }
-.meta { font-size:12px; }
-.chart-holder { height:360px; position:relative; }
-.chart-holder.short { height:280px; }
-.empty-state { position:absolute; inset:0; display:flex; justify-content:center; align-items:center; text-align:center; padding:20px; color:var(--muted); }
-.battery-summary { margin-top:12px; padding-top:10px; border-top:1px solid var(--border); color:var(--muted); font-size:12.5px; }
-.log { padding:12px 15px; color:var(--muted); font:12px/1.6 ui-monospace,Menlo,monospace; max-height:150px; overflow:auto; }
-.advanced-settings { margin-top:12px; }
-.advanced-settings>summary { cursor:pointer; color:var(--muted); font-size:12px; }
-.advanced-settings .field { margin-top:10px; max-width:520px; }
-.date-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+button,input { font: inherit; }
+button { color: inherit; }
+.wrap { width: min(100%, 960px); margin: auto; padding: 14px 16px 36px; }
+.app-header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
+.brand { color:var(--accent); font-size:12px; font-weight:750; letter-spacing:.12em; text-decoration:none; text-transform:uppercase; }
+.header-actions { display:flex; align-items:center; gap:8px; }
+.project-chip,.status-chip {
+  display:inline-flex; align-items:center; gap:6px; min-height:30px; padding:5px 10px;
+  border:1px solid var(--border); border-radius:999px; background:var(--panel);
+  color:var(--muted); font-size:11px; font-weight:650; white-space:nowrap;
+}
+.project-chip[data-state="ok"] { color:var(--accent-dark); background:var(--sage-soft); border-color:#cbd9ce; }
+.icon-btn {
+  width:38px; height:38px; display:inline-grid; place-items:center; padding:0;
+  border:1px solid var(--border); border-radius:50%; background:var(--panel);
+  cursor:pointer; box-shadow:var(--shadow);
+}
+.icon-btn svg { width:18px; height:18px; }
+.icon-btn:hover,.btn:hover { border-color:var(--accent); }
+.title-line { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:6px 0 12px; }
+.title-line h1 { margin:0; font-size:clamp(22px,4vw,30px); line-height:1.15; letter-spacing:-.025em; }
+.title-line p { margin:4px 0 0; color:var(--muted); font-size:12px; }
+.period-tabs {
+  display:grid; grid-template-columns:repeat(3,1fr); gap:4px; padding:4px; margin-bottom:10px;
+  border:1px solid var(--border); border-radius:16px; background:#e8e9e1;
+}
+.period-tab {
+  border:0; border-radius:12px; min-height:40px; background:transparent; color:var(--muted);
+  cursor:pointer; font-weight:650;
+}
+.period-tab[aria-pressed="true"] { background:var(--panel); color:var(--accent-dark); box-shadow:0 1px 4px rgba(30,45,34,.12); }
+.status-row { display:flex; gap:6px; overflow-x:auto; padding:1px 0 11px; scrollbar-width:none; }
+.status-row::-webkit-scrollbar { display:none; }
+.status-chip { min-height:27px; padding:4px 9px; background:transparent; }
+.status-chip[data-state="ok"] { color:#34785d; border-color:#cbd9ce; }
+.status-chip[data-state="warn"] { color:#95691b; border-color:#e7d9b8; }
+.status-chip[data-state="error"] { color:#a6473d; border-color:#e8c9c5; }
+.card {
+  background:var(--panel); border:1px solid var(--border); border-radius:var(--radius);
+  box-shadow:var(--shadow); margin-bottom:12px; overflow:hidden;
+}
+.card-pad { padding:15px; }
+.card-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:11px; }
+.card-head h2 { margin:0; font-size:12px; font-weight:750; letter-spacing:.075em; text-transform:uppercase; }
+.meta,.hint,.subtle { color:var(--muted); font-size:11px; }
+.flow-card { padding:15px 13px 12px; }
+.flow-card .card-head { padding:0 2px; }
+.live-caption { color:var(--accent); font-size:10px; font-weight:700; }
+.flow-graph { position:relative; height:236px; max-width:610px; margin:0 auto; }
+.flow-lines { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+.flow-lines path { fill:none; stroke:#d6dfd7; stroke-width:2; stroke-dasharray:4 5; }
+.flow-node {
+  position:absolute; z-index:1; display:flex; width:78px; min-height:66px; flex-direction:column;
+  align-items:center; justify-content:center; gap:2px; padding:5px 3px; border:1px solid var(--border);
+  border-radius:18px; background:var(--panel); text-align:center;
+}
+.flow-node .node-icon { color:var(--node-color,var(--accent)); font-size:17px; line-height:1; }
+.flow-node .node-name { color:var(--muted); font-size:9px; font-weight:750; letter-spacing:.04em; text-transform:uppercase; }
+.flow-node .node-value { color:var(--text); font-size:11px; font-weight:750; line-height:1.15; }
+.flow-node .node-note { color:var(--muted); font-size:9px; line-height:1.1; }
+.flow-node.solar { --node-color:var(--solar); top:0; left:50%; transform:translateX(-50%); }
+.flow-node.grid { --node-color:var(--grid); top:76px; left:2%; }
+.flow-node.battery { --node-color:var(--battery); width:94px; min-height:94px; top:62px; left:50%; transform:translateX(-50%); border:2px solid #81b29b; border-radius:50%; }
+.flow-node.home { --node-color:var(--home); top:76px; right:2%; }
+.flow-node.ev { --node-color:var(--ev); width:108px; min-height:54px; bottom:0; left:26%; border-radius:16px; }
+.flow-node.gas { --node-color:var(--solar); width:108px; min-height:54px; bottom:0; right:7%; border-radius:16px; opacity:.75; }
+.flow-note { margin:5px 2px 0; color:var(--muted); font-size:10px; text-align:center; }
+.cost-headline { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:12px; }
+.cost-total { font-size:30px; line-height:1; font-weight:760; letter-spacing:-.04em; }
+.cost-energy { color:var(--muted); font-size:12px; }
+.cost-layout { display:grid; grid-template-columns:108px minmax(0,1fr); gap:13px; align-items:center; }
+.donut-wrap { position:relative; width:108px; height:108px; }
+.donut-wrap canvas { width:100% !important; height:100% !important; }
+.donut-center { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; pointer-events:none; }
+.donut-center span { color:var(--muted); font-size:9px; text-transform:uppercase; letter-spacing:.04em; }
+.donut-center strong { margin-top:1px; font-size:15px; }
+.cost-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 10px; }
+.cost-item { min-width:0; }
+.cost-label { display:flex; align-items:center; gap:5px; color:var(--muted); font-size:10px; }
+.cost-dot { width:8px; height:8px; flex:0 0 8px; border-radius:50%; background:var(--dot); }
+.cost-value { display:block; margin:2px 0 0 13px; font-size:14px; font-weight:700; white-space:nowrap; }
+.chart-card { padding:15px 13px 11px; }
+.chart-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; }
+.chart-head h2 { margin:0; font-size:12px; font-weight:750; letter-spacing:.065em; text-transform:uppercase; }
+.chart-holder { position:relative; height:205px; }
+.chart-meta { margin-top:5px; color:var(--muted); font-size:10px; }
+.two-card-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.two-card-grid .card { margin:0 0 12px; }
+.small-card { min-height:145px; padding:13px; }
+.small-card-head { display:flex; align-items:center; justify-content:space-between; gap:5px; margin-bottom:11px; }
+.small-card h2 { margin:0; color:var(--muted); font-size:11px; font-weight:750; letter-spacing:.06em; text-transform:uppercase; }
+.soc-layout { display:flex; align-items:center; gap:10px; }
+.soc-ring {
+  --soc:0;
+  width:70px; height:70px; flex:0 0 70px; display:grid; place-items:center; border-radius:50%;
+  background:conic-gradient(var(--battery) calc(var(--soc) * 1%), #e8ece7 0);
+  position:relative;
+}
+.soc-ring::before { content:""; position:absolute; inset:6px; border-radius:50%; background:var(--panel); }
+.soc-ring strong { position:relative; font-size:15px; }
+.soc-copy strong { display:block; font-size:16px; }
+.soc-copy span,.small-copy { display:block; color:var(--muted); font-size:10px; }
+.small-value { color:var(--text); font-size:16px; font-weight:750; }
+.gas-cost-row { display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin:3px 0; font-size:11px; }
+.gas-cost-row strong { font-size:14px; }
+.gas-meta { margin:6px 0 0; color:var(--muted); font-size:10px; line-height:1.4; }
+.warning-note { margin:0 0 12px; padding:9px 11px; border:1px solid #e6dfcd; border-radius:12px; background:#faf8f0; color:#6f6858; font-size:11px; }
+.status { min-height:1.25em; color:var(--muted); font-size:11px; }
+.status[data-kind="error"] { color:#a6473d; }
+.status[data-kind="ok"] { color:#34785d; }
+.status[data-kind="warn"] { color:#95691b; }
 .hidden { display:none !important; }
-@media(max-width:850px) { .chart-row { grid-template-columns:1fr; } }
-@media(max-width:520px) {
-  .wrap { padding:8px 10px 28px; }
-  .brand-bar { padding:4px 0 8px; }
-  .brand-bar .subtle,.topbar .sub { display:none; }
-  .topbar { gap:8px; padding:4px 0 10px; }
-  .topbar h1 { font-size:19px; }
-  .topbar .spacer { display:none; }
-  .topbar .project-chip { margin-left:auto; }
-  .card,.panel { margin-bottom:10px; }
-  .panel>summary { padding:11px 13px; gap:7px; }
-  .panel-body { padding:4px 13px 13px; }
-  .card-body { padding:11px 13px 13px; }
-  .field-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-  .date-grid { gap:8px; }
-  .field { min-width:0; gap:4px; }
-  input[type="text"],input[type="password"],input[type="number"],input[type="date"],input[type="time"] {
-    min-width:0; padding:8px 7px; font-size:12.5px;
-  }
-  .actions { gap:8px; margin-top:11px; }
-  .btn,.icon-btn { padding:8px 11px; }
-  .kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-bottom:10px; }
-  .kpi { padding:11px 12px; }
-  .kpi-value { font-size:21px; }
-  .chart-card { padding:12px 13px 14px; }
-  .chart-holder { height:280px; }
-  .chart-holder.short { height:210px; }
-  .battery-summary { margin-top:8px; padding-top:8px; }
+.btn {
+  min-height:38px; padding:8px 12px; border:1px solid var(--border); border-radius:11px;
+  background:var(--panel); cursor:pointer; font-size:12px; font-weight:650;
+}
+.btn-primary { color:white; border-color:var(--accent); background:var(--accent); }
+.btn-secondary { color:var(--text); background:var(--panel-soft); }
+.btn:disabled { opacity:.5; cursor:not-allowed; }
+.panel { background:var(--panel); border:1px solid var(--border); border-radius:14px; margin-bottom:10px; }
+.panel>summary { cursor:pointer; list-style:none; padding:12px 14px; display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; }
+.panel>summary::-webkit-details-marker { display:none; }
+.panel>summary:after { content:"▸"; margin-left:auto; color:var(--accent); }
+.panel[open]>summary:after { content:"▾"; }
+.panel-title { font-weight:700; font-size:13px; }
+.panel-sub,.hint { color:var(--muted); font-size:11px; }
+.panel-body { padding:3px 14px 14px; border-top:1px solid var(--border); }
+.group-title { margin:15px 0 8px; color:var(--muted); font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
+.group-title:first-child { margin-top:8px; }
+.field-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:11px; }
+.field { display:flex; min-width:0; flex-direction:column; gap:5px; }
+.label { font-size:11px; font-weight:650; }
+input[type="text"],input[type="password"],input[type="number"],input[type="date"],input[type="time"],input[type="url"],select {
+  width:100%; min-width:0; padding:9px 10px; border:1px solid var(--border); border-radius:10px;
+  background:var(--panel-soft); color:var(--text); font-size:13px; outline:none;
+}
+input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.14); }
+.actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.advanced-settings { margin-top:10px; }
+.advanced-settings>summary { cursor:pointer; color:var(--muted); font-size:11px; }
+.advanced-settings .field { margin-top:9px; max-width:520px; }
+.date-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.log { max-height:130px; overflow:auto; padding:10px; color:var(--muted); font:10px/1.6 ui-monospace,Menlo,monospace; }
+.dialog {
+  width:min(720px,calc(100vw - 22px)); max-height:min(88dvh,900px); padding:0;
+  border:1px solid var(--border); border-radius:20px; background:var(--bg); color:var(--text);
+  box-shadow:0 18px 60px rgba(20,35,25,.28);
+}
+.dialog::backdrop { background:rgba(24,34,27,.38); backdrop-filter:blur(3px); }
+.dialog-head { position:sticky; top:0; z-index:2; display:flex; align-items:center; justify-content:space-between; padding:13px 16px; border-bottom:1px solid var(--border); background:var(--panel); }
+.dialog-head strong { font-size:14px; }
+.dialog-body { max-height:calc(88dvh - 58px); overflow:auto; padding:13px; overscroll-behavior:contain; }
+.dialog-close { width:34px; height:34px; border:1px solid var(--border); border-radius:50%; background:var(--panel-soft); cursor:pointer; font-size:20px; line-height:1; }
+.dialog-copy { margin:0; color:var(--muted); font-size:12px; line-height:1.55; }
+.source-list { margin:9px 0 0; padding-left:18px; color:var(--muted); font-size:11px; }
+@media(min-width:700px) {
+  .wrap { padding:24px 24px 50px; }
+  .app-header { margin-bottom:18px; }
+  .period-tabs { max-width:440px; margin:0 auto 12px; }
+  .status-row { justify-content:center; }
+  .flow-card { padding:18px 20px 14px; }
+  .flow-graph { height:270px; }
+  .flow-node { width:94px; min-height:75px; }
+  .flow-node.battery { width:112px; min-height:112px; top:72px; }
+  .flow-node.grid,.flow-node.home { top:91px; }
+  .flow-node.ev,.flow-node.gas { width:130px; min-height:60px; }
+  .cost-card { padding:18px 20px; }
+  .cost-layout { grid-template-columns:140px minmax(0,1fr); max-width:560px; margin:auto; }
+  .donut-wrap { width:140px; height:140px; }
+  .chart-card { padding:18px 20px 14px; }
+  .chart-holder { height:270px; }
+  .two-card-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+  .small-card { min-height:160px; padding:16px; }
+}
+@media(max-width:370px) {
+  .wrap { padding-inline:10px; }
+  .project-chip { max-width:110px; overflow:hidden; text-overflow:ellipsis; }
+  .flow-node { width:68px; }
+  .flow-node.battery { width:84px; min-height:84px; }
+  .flow-node.ev,.flow-node.gas { width:96px; }
+  .flow-node.ev { left:22%; }
+  .flow-node.gas { right:4%; }
+  .cost-layout { grid-template-columns:92px minmax(0,1fr); gap:9px; }
+  .donut-wrap { width:92px; height:92px; }
+  .cost-list { gap:7px; }
+  .cost-value { font-size:13px; }
 }
 </style>
 </head>
 <body>
 <main class="wrap">
-  <div class="brand-bar">
+  <header class="app-header">
     <a class="brand" href="index.html">UnderCroft</a>
-    <span class="subtle">Multi-provider energy dashboard</span>
-  </div>
-  <header class="topbar">
-    <div>
-      <h1 id="pageTitle">Energy Dashboard</h1>
-      <div class="sub">Your energy data, fetched securely through your project</div>
+    <div class="header-actions">
+      <span class="project-chip" id="projectState">Not connected</span>
+      <button class="icon-btn" id="refreshBtn" type="button" aria-label="Refresh energy data" title="Refresh data">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5a7 7 0 0 0 11.6-2"/></svg>
+      </button>
+      <button class="icon-btn" id="settingsOpen" type="button" aria-label="Open dashboard settings" title="Settings and connection key">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8 2 2-2 2 2 2-3 3-2-2-3 3"/></svg>
+      </button>
     </div>
-    <span class="spacer"></span>
-    <span class="project-chip" id="projectState">Not connected</span>
-    <button class="icon-btn" id="themeToggle" type="button">Toggle theme</button>
   </header>
+  <div class="title-line">
+    <div><h1 id="pageTitle">Energy dashboard</h1><p id="periodLabel">Today · UK time</p></div>
+    <button class="icon-btn" id="infoOpen" type="button" aria-label="Show data logic" title="Data logic"><strong>i</strong></button>
+  </div>
+  <nav class="period-tabs" aria-label="Dashboard timeframe">
+    <button class="period-tab" id="periodToday" type="button" data-period="today" aria-pressed="true">Today</button>
+    <button class="period-tab" id="periodYesterday" type="button" data-period="yesterday" aria-pressed="false">Yesterday</button>
+    <button class="period-tab" id="periodWeek" type="button" data-period="week" aria-pressed="false">7 days</button>
+  </nav>
+  <div class="status-row" aria-live="polite">
+    <span class="status-chip" id="hanchuStatus">Hanchu · waiting</span>
+    <span class="status-chip" id="octopusStatus">Octopus · waiting</span>
+    <span class="status-chip" id="zappiStatus">Zappi · waiting</span>
+  </div>
 
-  <details class="panel" id="connectionPanel" open>
-    <summary><span class="panel-title">Project connection</span><span class="panel-sub">Your project key is stored only in this browser.</span></summary>
-    <div class="panel-body">
-      <label class="field" style="max-width:520px"><span class="label">Project key</span>
-        <input id="projectToken" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the project key from your installer">
-        <span class="hint">Never include your key in a URL or share it publicly.</span>
-      </label>
-      <details class="advanced-settings">
-        <summary>Advanced connection settings</summary>
-        <label class="field"><span class="label">Dashboard API URL</span>
-          <input id="apiBase" type="url" inputmode="url" autocomplete="url" placeholder="https://energy-dashboard-708.pages.dev">
-          <span class="hint">Only change this if your installer gave you a different API address.</span>
-        </label>
+  <section class="card flow-card" aria-labelledby="flowTitle">
+    <div class="card-head"><h2 id="flowTitle">Live energy flow</h2><span class="live-caption" id="flowUpdated">Latest readings</span></div>
+    <div class="flow-graph">
+      <svg class="flow-lines" viewBox="0 0 360 236" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M180 59v33M88 111h45M227 111h45M158 151c-7 22-22 32-39 39M202 151c8 22 23 32 39 39"/>
+      </svg>
+      <div class="flow-node solar" title="Live solar power reported by Hanchu">
+        <span class="node-icon" aria-hidden="true">☼</span><span class="node-name">Solar PV</span><span class="node-value" id="solarValue">--</span>
+      </div>
+      <div class="flow-node grid" title="Live meter power reported by Hanchu">
+        <span class="node-icon" aria-hidden="true">⌁</span><span class="node-name">Grid</span><span class="node-value" id="gridValue">--</span>
+      </div>
+      <div class="flow-node battery" title="Live battery state and power reported by Hanchu">
+        <span class="node-name">Hanchu</span><span class="node-value" id="flowSoc">--</span><span class="node-note" id="flowBatteryPower">Battery power --</span>
+      </div>
+      <div class="flow-node home" title="Live house load reported by Hanchu">
+        <span class="node-icon" aria-hidden="true">⌂</span><span class="node-name">House</span><span class="node-value" id="homeValue">--</span>
+      </div>
+      <div class="flow-node ev" title="Zappi energy from myenergi half-hourly data">
+        <span class="node-icon" aria-hidden="true">●</span><span class="node-name">Zappi · period</span><span class="node-value" id="evValue">--</span>
+      </div>
+      <div class="flow-node gas" title="Gas integration is not configured">
+        <span class="node-icon" aria-hidden="true">●</span><span class="node-name">Gas</span><span class="node-value">Not connected</span>
+      </div>
+    </div>
+    <p class="flow-note">Power readings are from Hanchu’s latest status response. Lines show system relationships, not measured direction.</p>
+  </section>
+
+  <section class="card cost-card card-pad" aria-labelledby="costTitle">
+    <div class="card-head"><h2 id="costTitle">Import cost &amp; tariff split</h2><span class="meta" id="costPeriod">Today</span></div>
+    <div class="cost-headline"><strong class="cost-total" id="periodCost">--</strong><span class="cost-energy" id="periodEnergy">-- kWh imported</span></div>
+    <div class="cost-layout">
+      <div class="donut-wrap"><canvas id="costChart" aria-label="Off-peak and peak import cost"></canvas><div class="donut-center"><span>Import</span><strong id="costDonutTotal">--</strong></div></div>
+      <div class="cost-list">
+        <div class="cost-item"><span class="cost-label"><i class="cost-dot" style="--dot:#5b7c6a"></i>Off-peak</span><strong class="cost-value" id="offPeakCost">--</strong></div>
+        <div class="cost-item"><span class="cost-label"><i class="cost-dot" style="--dot:#d69a2d"></i>Peak</span><strong class="cost-value" id="peakCost">--</strong></div>
+        <div class="cost-item"><span class="cost-label"><i class="cost-dot" style="--dot:#258a68"></i>Battery saved*</span><strong class="cost-value" id="batterySavings">--</strong></div>
+        <div class="cost-item"><span class="cost-label"><i class="cost-dot" style="--dot:#9a9f98"></i>Export</span><strong class="cost-value" id="exportCredit">Not connected</strong></div>
+      </div>
+    </div>
+    <p class="chart-meta" id="costNote">Cost is estimated from available import readings and Octopus unit rates; standing charges are not included.</p>
+  </section>
+
+  <section class="card chart-card" aria-labelledby="profileTitle">
+    <div class="chart-head"><h2 id="profileTitle">Half-hourly electricity</h2><span class="meta" id="profileBadge">48 slots</span></div>
+    <div class="chart-holder"><canvas id="usageChart" aria-label="Half-hourly electricity profile"></canvas></div>
+    <p class="chart-meta" id="chartMeta">Octopus import split with Zappi usage and estimated Hanchu charging.</p>
+  </section>
+
+  <div class="two-card-grid">
+    <section class="card small-card" aria-labelledby="batteryTitle">
+      <div class="small-card-head"><h2 id="batteryTitle">Battery</h2><span class="small-value" id="batterySoc">--</span></div>
+      <div class="soc-layout">
+        <div class="soc-ring" id="socRing" style="--soc:0"><strong id="socRingText">--</strong></div>
+        <div class="soc-copy"><strong id="batteryRemaining">--</strong><span id="batteryCapacityText">of configured capacity</span><span class="small-copy" id="batteryTodaySummary">Awaiting Hanchu</span></div>
+      </div>
+    </section>
+    <section class="card small-card" aria-labelledby="gasTitle">
+      <div class="small-card-head"><h2 id="gasTitle">Gas</h2><span class="small-value" id="gasValue">—</span></div>
+      <div class="gas-cost-row"><span>Estimated cost</span><strong id="gasCost">—</strong></div>
+      <div class="gas-cost-row"><span>Standing charges</span><strong id="gasStandingCost">—</strong></div>
+      <p class="gas-meta" id="gasMeta">Add gas meter details in settings to show Octopus readings.</p>
+    </section>
+  </div>
+  <p class="warning-note" id="availabilityNote">Connect a project to load readings. The page uses real provider data and shows unavailable sources rather than sample values.</p>
+  <p class="status" id="usageStatus" role="status" aria-live="polite"></p>
+
+  <dialog class="dialog" id="settingsDialog" aria-labelledby="settingsTitle">
+    <div class="dialog-head"><strong id="settingsTitle">Dashboard settings</strong><button class="dialog-close" id="settingsClose" type="button" aria-label="Close settings">×</button></div>
+    <div class="dialog-body">
+      <details class="panel" id="connectionPanel">
+        <summary><span class="panel-title">Project connection</span><span class="panel-sub">Project key stays in this browser.</span></summary>
+        <div class="panel-body">
+          <label class="field"><span class="label">Project key</span><input id="projectToken" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your project key"></label>
+          <span class="hint">Never include your key in a URL or share it publicly.</span>
+          <details class="advanced-settings">
+            <summary>Advanced connection settings</summary>
+            <label class="field"><span class="label">Dashboard API URL</span><input id="apiBase" type="url" inputmode="url" autocomplete="url" placeholder="https://energy-dashboard-708.pages.dev"><span class="hint">Only change this if your installer gave you a different API address.</span></label>
+          </details>
+          <div class="actions">
+            <button class="btn btn-primary" id="connectBtn" type="button">Connect</button>
+            <button class="btn btn-secondary hidden" id="disconnectBtn" type="button">Forget project</button>
+            <span class="status" id="connectionStatus" role="status" aria-live="polite"></span>
+          </div>
+        </div>
       </details>
-      <div class="actions">
-        <button class="btn btn-primary" id="connectBtn" type="button">Connect</button>
-        <button class="btn btn-secondary hidden" id="disconnectBtn" type="button">Forget this project</button>
-        <span class="status" id="connectionStatus" role="status" aria-live="polite"></span>
-      </div>
+      <details class="panel" id="settingsPanel">
+        <summary><span class="panel-title">Providers &amp; estimates</span><span class="panel-sub">Credentials are encrypted by the API.</span></summary>
+        <div class="panel-body">
+          <p class="status" id="providerStatus">Connect to view provider setup.</p>
+          <div class="group-title">Octopus Energy</div>
+          <div class="field-grid">
+            <label class="field"><span class="label">Octopus API key</span><input id="octopusKey" type="password" autocomplete="new-password" placeholder="Leave blank to keep saved key"></label>
+            <label class="field"><span class="label">Import MPAN</span><input id="octopusMpan" type="text" autocomplete="off" placeholder="13-digit MPAN"></label>
+            <label class="field"><span class="label">Meter serial</span><input id="octopusSerial" type="text" autocomplete="off" placeholder="Meter serial number"></label>
+            <label class="field"><span class="label">Tariff code</span><input id="octopusTariff" type="text" autocomplete="off" placeholder="Optional, used for costs"></label>
+          </div>
+          <div class="group-title">Gas meter (optional)</div>
+          <div class="field-grid">
+            <label class="field"><span class="label">Gas MPRN</span><input id="gasMprn" type="text" inputmode="numeric" autocomplete="off" placeholder="Gas meter point reference"></label>
+            <label class="field"><span class="label">Gas meter serial</span><input id="gasSerial" type="text" autocomplete="off" placeholder="Serial number on the gas meter"></label>
+            <label class="field"><span class="label">Gas tariff code</span><input id="gasTariffCode" type="text" autocomplete="off" placeholder="Needed for gas rates and standing charge"></label>
+            <label class="field"><span class="label">Gas consumption unit</span>
+              <select id="gasUnit"><option value="m3">Cubic metres (m³, usually SMETS2)</option><option value="kwh">kWh (some SMETS1 meters)</option></select>
+            </label>
+          </div>
+          <p class="hint">Gas REST readings are usually delayed by at least a day. SMETS2 m³ readings are converted to kWh using the standard correction and calorific-value formula.</p>
+          <div class="group-title">Hanchu Battery (optional)</div>
+          <div class="field-grid">
+            <label class="field"><span class="label">Hanchu account</span><input id="hanchuAccount" type="text" autocomplete="username"></label>
+            <label class="field"><span class="label">Hanchu password</span><input id="hanchuPassword" type="password" autocomplete="new-password" placeholder="Leave blank to keep saved password"></label>
+            <label class="field"><span class="label">Inverter serial</span><input id="hanchuSn" type="text" autocomplete="off" placeholder="e.g. H01XWX5CN0022"></label>
+          </div>
+          <div class="group-title">myenergi / Zappi EV (optional)</div>
+          <div class="field-grid">
+            <label class="field"><span class="label">Hub serial</span><input id="myenergiHub" type="text" autocomplete="off"></label>
+            <label class="field"><span class="label">myenergi API key</span><input id="myenergiKey" type="password" autocomplete="new-password" placeholder="Leave blank to keep saved key"></label>
+            <label class="field"><span class="label">Zappi serial (optional)</span><input id="myenergiSerial" type="text" autocomplete="off"></label>
+          </div>
+          <div class="group-title">Usage estimates</div>
+          <div class="field-grid">
+            <label class="field"><span class="label">Off-peak starts</span><input id="offPeakStart" type="time" value="23:30"></label>
+            <label class="field"><span class="label">Off-peak ends</span><input id="offPeakEnd" type="time" value="05:30"></label>
+            <label class="field"><span class="label">Home base load (kWh per half-hour)</span><input id="baseLoad" type="number" min="0" step="0.01" value="0.2"><span class="hint">0.20 kWh represents a 0.4 kW average baseload.</span></label>
+            <label class="field"><span class="label">Battery full-rate threshold (kWh)</span><input id="batteryFullRateThreshold" type="number" min="0" step="0.1" value="1.4"></label>
+            <label class="field"><span class="label">Battery taper minimum (kWh)</span><input id="batteryTaperThreshold" type="number" min="0" step="0.05" value="0.2"></label>
+            <label class="field"><span class="label">Maximum battery charge rate (kW)</span><input id="batteryMaxChargeKw" type="number" min="0" step="0.1" value="3.68"></label>
+            <label class="field"><span class="label">Battery capacity (kWh)</span><input id="batteryCapacity" type="number" min="0" step="0.1" value="18.8"></label>
+            <label class="field"><span class="label">Battery installed from</span><input id="batteryActiveFrom" type="date"></label>
+          </div>
+          <div class="actions"><button class="btn btn-primary" id="saveSettingsBtn" type="button">Save settings</button><span class="status" id="saveStatus" role="status" aria-live="polite"></span></div>
+          <p class="hint">Saved provider credentials are never returned to this page. To replace one, enter a new value and save.</p>
+        </div>
+      </details>
+      <details class="panel" id="customRangePanel">
+        <summary><span class="panel-title">Custom date range</span></summary>
+        <div class="panel-body">
+          <div class="date-grid">
+            <label class="field"><span class="label">Start date</span><input id="startDate" type="date"></label>
+            <label class="field"><span class="label">End date</span><input id="endDate" type="date"></label>
+          </div>
+          <div class="actions"><button class="btn btn-primary" id="fetchBtn" type="button" disabled>Load range</button></div>
+        </div>
+      </details>
+      <details class="panel">
+        <summary><span class="panel-title">Activity</span></summary>
+        <div class="log" id="log" aria-live="polite">Connect to your project to get started.</div>
+      </details>
     </div>
-  </details>
-
-  <details class="panel" id="settingsPanel">
-    <summary><span class="panel-title">Provider &amp; display settings</span><span class="panel-sub">Credentials are encrypted by the API before storage.</span></summary>
-    <div class="panel-body">
-      <p class="status" id="providerStatus">Connect to a project to view its provider setup.</p>
-      <div class="group-title">Octopus Energy</div>
-      <div class="field-grid">
-        <label class="field"><span class="label">Octopus API key</span><input id="octopusKey" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved key"></label>
-        <label class="field"><span class="label">Import MPAN</span><input id="octopusMpan" type="text" autocomplete="off" placeholder="13-digit MPAN"></label>
-        <label class="field"><span class="label">Meter serial</span><input id="octopusSerial" type="text" autocomplete="off" placeholder="Meter serial number"></label>
-        <label class="field"><span class="label">Tariff code</span><input id="octopusTariff" type="text" autocomplete="off" placeholder="Optional, used for costs"></label>
-      </div>
-      <div class="group-title">Hanchu Battery (optional)</div>
-      <div class="field-grid">
-        <label class="field"><span class="label">Hanchu account</span><input id="hanchuAccount" type="text" autocomplete="username"></label>
-        <label class="field"><span class="label">Hanchu password</span><input id="hanchuPassword" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved password"></label>
-        <label class="field"><span class="label">Inverter serial</span><input id="hanchuSn" type="text" autocomplete="off" placeholder="e.g. H01XWX5CN0022"></label>
-      </div>
-      <div class="group-title">myenergi / Zappi EV (optional)</div>
-      <div class="field-grid">
-        <label class="field"><span class="label">Hub serial</span><input id="myenergiHub" type="text" autocomplete="off"></label>
-        <label class="field"><span class="label">myenergi API key</span><input id="myenergiKey" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved key"></label>
-        <label class="field"><span class="label">Zappi serial (optional)</span><input id="myenergiSerial" type="text" autocomplete="off"></label>
-      </div>
-      <div class="group-title">Usage estimates</div>
-      <div class="field-grid">
-        <label class="field"><span class="label">Off-peak starts</span><input id="offPeakStart" type="time" value="23:30"></label>
-        <label class="field"><span class="label">Off-peak ends</span><input id="offPeakEnd" type="time" value="05:30"></label>
-        <label class="field"><span class="label">Home base load (kWh per half-hour)</span><input id="baseLoad" type="number" min="0" step="0.01" value="0.2"><span class="hint">0.20 kWh represents a 0.4 kW average baseload.</span></label>
-        <label class="field"><span class="label">Battery full-rate threshold (kWh)</span><input id="batteryFullRateThreshold" type="number" min="0" step="0.1" value="1.4"></label>
-        <label class="field"><span class="label">Battery taper minimum (kWh)</span><input id="batteryTaperThreshold" type="number" min="0" step="0.05" value="0.2"></label>
-        <label class="field"><span class="label">Maximum battery charge rate (kW)</span><input id="batteryMaxChargeKw" type="number" min="0" step="0.1" value="3.68"></label>
-        <label class="field"><span class="label">Battery capacity (kWh)</span><input id="batteryCapacity" type="number" min="0" step="0.1" value="18.8"></label>
-        <label class="field"><span class="label">Battery installed from</span><input id="batteryActiveFrom" type="date"></label>
-      </div>
-      <div class="actions">
-        <button class="btn btn-primary" id="saveSettingsBtn" type="button">Save settings</button>
-        <span class="status" id="saveStatus" role="status" aria-live="polite"></span>
-      </div>
-      <p class="hint">Saved provider credentials are never returned to this page. To replace one, enter its new value and save.</p>
+  </dialog>
+  <dialog class="dialog" id="infoDialog" aria-labelledby="infoTitle">
+    <div class="dialog-head"><strong id="infoTitle">How to read this dashboard</strong><button class="dialog-close" id="infoClose" type="button" aria-label="Close data logic">×</button></div>
+    <div class="dialog-body">
+      <p class="dialog-copy">This dashboard displays readings from the connected providers. Figures are never filled with mock data.</p>
+      <ul class="source-list">
+        <li><strong>Hanchu:</strong> latest battery SoC, battery power, PV power, grid power and house-load power, plus daily battery charge/discharge counters. No whole-house daily kWh counter is currently mapped, and historical half-hourly battery or solar data is not available here.</li>
+        <li><strong>Octopus:</strong> half-hourly electricity import and available unit rates. Recent consumption can be delayed by the supplier.</li>
+        <li><strong>Zappi:</strong> historical half-hourly charging energy. The current integration does not return live Zappi charging power.</li>
+        <li><strong>Battery estimate:</strong> historical overnight charging is inferred from Octopus import minus Zappi energy and a configured base load, bounded by the inverter rate and battery capacity.</li>
+        <li><strong>Gas:</strong> optional Octopus half-hourly readings use the configured MPRN, meter serial, unit and gas tariff. m³ readings are converted with 1.02264 × 39.4 ÷ 3.6; gas unit rates and standing charges come from the tariff API. Recent readings may be delayed.</li>
+        <li><strong>Export:</strong> export credit needs separate meter/API configuration. Electricity import cost excludes standing charges; gas costs show standing charges separately when the tariff API provides them.</li>
+      </ul>
     </div>
-  </details>
-
-  <section class="card">
-    <div class="card-body">
-      <div class="group-title">Date range</div>
-      <div class="date-grid">
-        <label class="field"><span class="label">Start date</span><input id="startDate" type="date"></label>
-        <label class="field"><span class="label">End date</span><input id="endDate" type="date"></label>
-      </div>
-      <div class="actions">
-        <button class="btn btn-primary" id="fetchBtn" type="button" disabled>Fetch usage</button>
-        <span class="status" id="usageStatus" role="status" aria-live="polite"></span>
-      </div>
-    </div>
-  </section>
-
-  <section id="results" class="hidden">
-    <div class="kpi-grid" id="kpiGrid"></div>
-    <div class="chart-row">
-      <section class="card chart-card">
-        <div class="chart-head"><h2>Daily usage</h2><span class="meta" id="chartMeta">kWh per UK calendar day</span></div>
-        <div class="chart-holder"><canvas id="usageChart"></canvas><div class="empty-state" id="usageEmpty">Fetch usage to build the chart.</div></div>
-      </section>
-      <section class="card chart-card">
-        <div class="chart-head"><h2>Battery today</h2><span class="meta" id="batteryChartMeta">Battery energy today</span></div>
-        <div class="chart-holder short"><canvas id="batteryChart"></canvas><div class="empty-state" id="batteryEmpty">No battery reading yet.</div></div>
-        <div class="battery-summary" id="batterySummary">Battery data will appear after a successful fetch.</div>
-      </section>
-    </div>
-    <section class="card chart-card">
-      <div class="chart-head"><h2>Cost summary</h2><span class="meta">Based on available tariff rates</span></div>
-      <div class="kpi-grid" id="costGrid"></div>
-    </section>
-    <section class="card chart-card hidden" id="savingsCard">
-      <div class="chart-head"><h2>Battery savings</h2><span class="meta">Estimated battery kWh × (standard rate − off-peak rate)</span></div>
-      <div class="kpi-grid" id="savingsGrid"></div>
-    </section>
-  </section>
-  <section class="card"><div class="log" id="log" aria-live="polite">Connect to your project to get started.</div></section>
+  </dialog>
 </main>
 <script>
 (() => {
   'use strict';
   const STORAGE_KEY = 'energyDashboard.connection.v1';
-  const THEME_KEY = 'energyDashboard.theme';
+  const CACHE_KEY = 'energyDashboard.usageCache.v2';
   const DEFAULT_API_BASE = 'https://energy-dashboard-708.pages.dev';
-  const COLORS = { standard:'#ec0f9a', homeLow:'#06b6d4', battery:'#10b981', ev:'#6366f1', export:'#f59e0b' };
+  const DEFAULT_STANDARD_RATE = 24.8;
+  const DEFAULT_OFFPEAK_RATE = 7;
+  const COLORS = { standard:'#d69a2d', homeLow:'#657469', battery:'#258a68', ev:'#4e7e9b', export:'#9a9f98' };
   const $ = (id) => document.getElementById(id);
   let apiBase = '';
   let token = '';
   let project = null;
   let usageChart = null;
-  let batteryChart = null;
+  let costChart = null;
+  let selectedPeriod = 'today';
+  let cachedResult = null;
 
   const num = (value, fallback = 0) => {
     const parsed = Number(value);
@@ -318,9 +507,11 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
     for (const rate of schedule || []) {
       const from = Date.parse(rate.valid_from || '');
       const to = rate.valid_to ? Date.parse(rate.valid_to) : Infinity;
-      if ((!Number.isFinite(from) || from <= instant) && to > instant) return num(rate.value_inc_vat);
+      if ((!Number.isFinite(from) || from <= instant) && to > instant) {
+        return nullableNum(rate.value_inc_vat);
+      }
     }
-    return 0;
+    return null;
   }
   function halfHourKey(instant) {
     const local = ukParts(instant);
@@ -368,7 +559,6 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
       $('projectState').dataset.state = 'ok';
       $('disconnectBtn').classList.remove('hidden');
       $('fetchBtn').disabled = false;
-      $('results').classList.remove('hidden');
       $('providerStatus').textContent = providerSummary(project.providers);
       applyProjectSettings(project.settings || {});
       applyProviderConfig(project.providers || {});
@@ -377,13 +567,15 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
       addLog('Project connection verified.', 'ok');
       $('connectionPanel').open = false;
       if (autoFetch) await fetchUsage();
+      if ($('settingsDialog').open) $('settingsDialog').close();
     } catch (error) {
       project = null;
+      clearDashboard();
       $('connectionPanel').open = true;
       $('fetchBtn').disabled = true;
-      $('results').classList.add('hidden');
       $('projectState').textContent = 'Not connected';
       $('projectState').dataset.state = '';
+      if (!$('settingsDialog').open) $('settingsDialog').showModal();
       throw error;
     } finally {
       $('connectBtn').disabled = false;
@@ -404,6 +596,10 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
     if (energy.mpan) $('octopusMpan').value = energy.mpan;
     if (energy.serial) $('octopusSerial').value = energy.serial;
     if (energy.tariffCode) $('octopusTariff').value = energy.tariffCode;
+    if (energy.gasMprn) $('gasMprn').value = energy.gasMprn;
+    if (energy.gasSerial) $('gasSerial').value = energy.gasSerial;
+    if (energy.gasTariffCode) $('gasTariffCode').value = energy.gasTariffCode;
+    if (energy.gasUnit) $('gasUnit').value = energy.gasUnit;
     const battery = providers?.battery?.config || {};
     if (battery.account) $('hanchuAccount').value = battery.account;
     if (battery.sn) $('hanchuSn').value = battery.sn;
@@ -420,12 +616,26 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
       const mpan = $('octopusMpan').value.trim();
       const serial = $('octopusSerial').value.trim();
       const tariffCode = $('octopusTariff').value.trim();
-      if (octopusApiKey || mpan || serial || tariffCode) {
-        if (!mpan || !serial) throw new Error('Octopus needs both an import MPAN and meter serial.');
+      const gasMprn = $('gasMprn').value.trim();
+      const gasSerial = $('gasSerial').value.trim();
+      const gasTariffCode = $('gasTariffCode').value.trim();
+      const gasUnit = $('gasUnit').value;
+      const hasGasSetup = Boolean(gasMprn || gasSerial || gasTariffCode);
+      if (octopusApiKey || mpan || serial || tariffCode || hasGasSetup) {
+        if ((mpan || serial) && (!mpan || !serial)) throw new Error('Octopus electricity needs both an import MPAN and meter serial.');
+        if (hasGasSetup && (!gasMprn || !gasSerial)) throw new Error('Gas setup needs both an MPRN and gas meter serial.');
         const old = project.providers?.energy;
+        if (!mpan && !serial && !hasGasSetup) throw new Error('Enter electricity meter details or gas meter details for Octopus.');
         providers.energy = {
           adapter:'octopus',
-          config:{ mpan, serial, ...(tariffCode ? { tariffCode } : {}) },
+          config:{
+            ...(mpan ? { mpan } : {}),
+            ...(serial ? { serial } : {}),
+            ...(tariffCode ? { tariffCode } : {}),
+            ...(hasGasSetup ? { gasMprn, gasSerial, gasUnit, ...(gasTariffCode ? { gasTariffCode } : {}) } : {}),
+            ...(old?.config?.gasMprn && !hasGasSetup
+              ? { gasMprn:'', gasSerial:'', gasTariffCode:'', gasUnit:'' } : {})
+          },
           creds:{ ...(octopusApiKey ? { apiKey:octopusApiKey } : {}) }
         };
         if (!octopusApiKey && !old?.configured) throw new Error('Enter an Octopus API key to configure this provider.');
@@ -458,26 +668,31 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
       $('providerStatus').textContent = providerSummary(project.providers);
       setStatus('saveStatus', 'Settings saved. Credentials are stored encrypted on the server.', 'ok');
       addLog('Project settings saved.', 'ok');
+      await fetchUsage({ forceRefresh:true });
     } catch (error) {
       setStatus('saveStatus', error.message, 'error');
     }
   }
   function emptyDay(date) {
     return { date, importKwh:0, standardKwh:0, homeLowKwh:0, batteryKwh:0, evKwh:0,
-      standardCost:0, offPeakCost:0, importCost:0, batterySavings:0, estimated:false };
+      zappiKwh:0, standardCost:0, offPeakCost:0, importCost:0, batterySavings:0, estimated:false };
   }
   function aggregate(payload, settings, startDate, endDate) {
     const energy = payload.data?.energy || {};
     const ev = payload.data?.ev || {};
     const battery = payload.data?.battery || {};
     const rates = energy.rates || {};
+    const days = new Map();
+    for (let date = startDate; date <= endDate; date = shiftDate(date, 1)) days.set(date, emptyDay(date));
     const evBySlot = new Map();
     for (const row of ev.intervals || []) {
       const key = halfHourKey(row.start);
-      evBySlot.set(key, (evBySlot.get(key) || 0) + num(row.kwh));
+      const kwh = Math.max(0, num(row.kwh));
+      evBySlot.set(key, (evBySlot.get(key) || 0) + kwh);
+      const local = ukParts(row.start);
+      const day = days.get(local.date);
+      if (day) day.zappiKwh += kwh;
     }
-    const days = new Map();
-    for (let date = startDate; date <= endDate; date = shiftDate(date, 1)) days.set(date, emptyDay(date));
     const standardRates = rates.standard || [];
     const nightRates = rates.night || [];
     const activeFrom = settings.batteryActiveFrom;
@@ -501,8 +716,8 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
       measuredDays.add(local.date);
       const kwh = Math.max(0, num(row.kwh));
       const offPeak = isOffPeak(local.minutes, settings);
-      const standardRate = rateAt(standardRates, instant) || rateAt(nightRates, instant);
-      const offPeakRate = rateAt(nightRates, instant) || rateAt(standardRates, instant);
+      const standardRate = rateAt(standardRates, instant) ?? DEFAULT_STANDARD_RATE;
+      const offPeakRate = rateAt(nightRates, instant) ?? rateAt(standardRates, instant) ?? DEFAULT_OFFPEAK_RATE;
       day.importKwh += kwh;
       const evKwh = Math.min(kwh, evBySlot.get(halfHourKey(row.start)) || 0);
       if (!offPeak) {
@@ -572,8 +787,8 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
         const offPeak = isOffPeak(minutes, settings);
         const bat = offPeak ? batteryPerSlot : 0;
         const instant = base + minutes * 60000;
-        const standardRate = rateAt(standardRates, instant) || rateAt(nightRates, instant);
-        const offPeakRate = rateAt(nightRates, instant) || rateAt(standardRates, instant);
+        const standardRate = rateAt(standardRates, instant) ?? DEFAULT_STANDARD_RATE;
+        const offPeakRate = rateAt(nightRates, instant) ?? rateAt(standardRates, instant) ?? DEFAULT_OFFPEAK_RATE;
         const total = evSlot + bat;
         if (total <= 0) continue;
         day.importKwh += total;
@@ -591,189 +806,421 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
       }
       if (day.importKwh > 0) day.estimated = true;
     }
-    return { daily:[...days.values()], energy, battery, errors:['energy','battery','ev']
-      .filter((key) => payload.data?.[key]?.error).map((key) => `${key}: ${payload.data[key].error}`) };
+    const errors = ['energy','battery','ev']
+      .filter((key) => payload.data?.[key]?.error)
+      .map((key) => `${key}: ${payload.data[key].error}`);
+    if (energy.ratesError) errors.push(`Octopus electricity tariff: ${energy.ratesError}`);
+    if (energy.gas?.error) errors.push(`Octopus gas: ${energy.gas.error}`);
+    if (energy.gas?.ratesError) errors.push(`Octopus gas tariff: ${energy.gas.ratesError}`);
+    return { daily:[...days.values()], energy, battery, ev, errors };
   }
-  function kpi(label, value, color, note = '') {
-    const card = document.createElement('article');
-    card.className = 'kpi';
-    card.style.setProperty('--kpi-color', color);
-    const title = document.createElement('div');
-    title.className = 'kpi-label';
-    title.textContent = label;
-    const amount = document.createElement('div');
-    amount.className = 'kpi-value';
-    amount.textContent = `${fmt(value)} kWh`;
-    card.append(title, amount);
-    if (note) {
-      const description = document.createElement('div');
-      description.className = 'kpi-share';
-      description.textContent = note;
-      card.append(description);
+  function buildProfile(energy, ev, settings, startDate, endDate) {
+    const slotsByDay = new Map();
+    const dates = [];
+    for (let date = startDate; date <= endDate; date = shiftDate(date, 1)) {
+      dates.push(date);
+      slotsByDay.set(date, Array.from({ length:48 }, () => ({ home:0, battery:0, ev:0, measured:false })));
     }
-    return card;
-  }
-  function moneyKpi(label, value, color) {
-    const card = document.createElement('article');
-    card.className = 'kpi';
-    card.style.setProperty('--kpi-color', color);
-    const title = document.createElement('div');
-    title.className = 'kpi-label';
-    title.textContent = label;
-    const amount = document.createElement('div');
-    amount.className = 'kpi-value';
-    amount.textContent = fmtMoney(value);
-    card.append(title, amount);
-    return card;
-  }
-  function renderKpis(daily) {
-    const totals = ['importKwh','standardKwh','homeLowKwh','batteryKwh','evKwh']
-      .map((key) => daily.reduce((sum, day) => sum + day[key], 0));
-    const items = [
-      ['Total import',totals[0],COLORS.standard],
-      ['Peak / standard',totals[1],COLORS.standard],
-      ['Home low',totals[2],COLORS.homeLow],
-      ['Hanchu battery charge',totals[3],COLORS.battery],
-      ['EV charging',totals[4],COLORS.ev]
-    ];
-    $('kpiGrid').replaceChildren(...items.map((item) => kpi(...item)));
-  }
-  function renderUsageChart(daily) {
-    $('usageEmpty').classList.toggle('hidden', daily.some((day) => day.importKwh > 0));
-    if (usageChart) usageChart.destroy();
-    if (typeof Chart === 'undefined' || !daily.length) return;
-    usageChart = new Chart($('usageChart'), {
-      type:'bar',
-      data:{
-        labels:daily.map((day) => day.date),
-        datasets:[
-          { label:'Peak / standard', data:daily.map((day) => day.standardKwh), backgroundColor:COLORS.standard, stack:'import' },
-          { label:'Home low', data:daily.map((day) => day.homeLowKwh), backgroundColor:COLORS.homeLow, stack:'import' },
-          { label:'Hanchu battery charge', data:daily.map((day) => day.batteryKwh), backgroundColor:COLORS.battery, stack:'import' },
-          { label:'EV charging', data:daily.map((day) => day.evKwh), backgroundColor:COLORS.ev, stack:'import' }
-        ]
-      },
-      options:{ responsive:true, maintainAspectRatio:false, scales:{ x:{ stacked:true }, y:{ stacked:true, beginAtZero:true, title:{ display:true, text:'kWh' } } } }
+    const evBySlot = new Map();
+    for (const row of ev.intervals || []) {
+      const instant = Date.parse(row.start);
+      if (!Number.isFinite(instant)) continue;
+      const local = ukParts(instant);
+      const daySlots = slotsByDay.get(local.date);
+      if (!daySlots) continue;
+      const index = Math.floor(local.minutes / 30);
+      const kwh = Math.max(0, num(row.kwh));
+      const key = halfHourKey(row.start);
+      evBySlot.set(key, (evBySlot.get(key) || 0) + kwh);
+      daySlots[index].ev += kwh;
+    }
+
+    const baseLoad = Math.max(0, num(settings.baseLoad, .2));
+    const fullRateThreshold = Math.max(0, num(settings.batteryFullRateThreshold, 1.4));
+    const taperThreshold = Math.max(0, num(settings.batteryTaperThreshold, .2));
+    const maxSlotKwh = Math.max(0, num(settings.batteryMaxChargeKw, 3.68)) / 2;
+    const capacity = Math.max(0, num(settings.batteryCapacity, 18.8));
+    const activeFrom = settings.batteryActiveFrom;
+    const energyRows = [...(energy.intervals || [])].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+    let previousOffPeakSlot = null;
+    let chargeSessionDate = null;
+    let chargeSessionKwh = 0;
+    let measuredSlots = 0;
+
+    for (const row of energyRows) {
+      const instant = Date.parse(row.start);
+      if (!Number.isFinite(instant)) continue;
+      const local = ukParts(instant);
+      const daySlots = slotsByDay.get(local.date);
+      if (!daySlots) continue;
+      const slot = daySlots[Math.floor(local.minutes / 30)];
+      slot.measured = true;
+      measuredSlots += 1;
+      const kwh = Math.max(0, num(row.kwh));
+      const evKwh = Math.min(kwh, evBySlot.get(halfHourKey(row.start)) || 0);
+      const offPeak = isOffPeak(local.minutes, settings);
+      if (!offPeak) {
+        slot.home += Math.max(0, kwh - evKwh);
+        previousOffPeakSlot = null;
+        continue;
+      }
+
+      const start = toMinutes(settings.offPeakStart || '23:30');
+      const end = toMinutes(settings.offPeakEnd || '05:30');
+      const sessionDate = start > end && local.minutes < end ? shiftDate(local.date, -1) : local.date;
+      if (sessionDate !== chargeSessionDate) {
+        chargeSessionDate = sessionDate;
+        chargeSessionKwh = 0;
+      }
+      const batteryActive = !activeFrom || local.date >= activeFrom;
+      const remainder = Math.max(0, kwh - evKwh - baseLoad);
+      const fullRate = remainder > fullRateThreshold;
+      const consecutive = previousOffPeakSlot && instant - previousOffPeakSlot.instant === 30 * 60 * 1000;
+      let candidate = 0;
+      if (batteryActive && fullRate) candidate = Math.min(maxSlotKwh, remainder);
+      else if (batteryActive && consecutive && previousOffPeakSlot.fullRate
+        && remainder > taperThreshold && remainder <= fullRateThreshold) candidate = remainder;
+      const batteryKwh = Math.min(candidate, Math.max(0, capacity - chargeSessionKwh));
+      slot.battery += batteryKwh;
+      slot.home += Math.max(0, kwh - evKwh - batteryKwh);
+      chargeSessionKwh += batteryKwh;
+      previousOffPeakSlot = { instant, fullRate:batteryActive && fullRate };
+    }
+
+    const divisor = Math.max(1, dates.length);
+    const summed = Array.from({ length:48 }, (_, index) => {
+      const item = { home:0, battery:0, ev:0 };
+      for (const daySlots of slotsByDay.values()) {
+        item.home += daySlots[index].home;
+        item.battery += daySlots[index].battery;
+        item.ev += daySlots[index].ev;
+      }
+      return item;
     });
+    return {
+      labels:Array.from({ length:48 }, (_, index) => `${String(Math.floor(index / 2)).padStart(2,'0')}:${index % 2 ? '30' : '00'}`),
+      home:summed.map((item) => item.home / divisor),
+      battery:summed.map((item) => item.battery / divisor),
+      ev:summed.map((item) => item.ev / divisor),
+      measuredSlots,
+      dates
+    };
+  }
+  function totalFor(daily, key) {
+    return daily.reduce((sum, day) => sum + num(day[key]), 0);
+  }
+  function powerText(watts) {
+    const value = nullableNum(watts);
+    return value === null ? '—' : `${fmt(value / 1000)} kW`;
+  }
+  function renderFlow(battery, daily) {
+    const usable = battery && !battery.error ? battery : null;
+    const set = (id, text) => { $(id).textContent = text; };
+    set('solarValue', powerText(usable?.pvPowerW));
+    set('gridValue', powerText(usable?.gridPowerW));
+    set('homeValue', powerText(usable?.loadPowerW));
+    const soc = nullableNum(usable?.soc);
+    set('flowSoc', soc === null ? '—' : `${clamp(soc,0,100).toFixed(0)}%`);
+    set('flowBatteryPower', `Battery ${powerText(usable?.batteryPowerW)}`);
+    set('evValue', `${fmt(totalFor(daily,'zappiKwh'))} kWh`);
+
+    const hanchu = $('hanchuStatus');
+    const liveValues = [usable?.soc, usable?.pvPowerW, usable?.gridPowerW, usable?.loadPowerW];
+    const updated = usable?.updated ? new Date(usable.updated) : null;
+    const updatedText = updated && Number.isFinite(updated.getTime())
+      ? updated.toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' }) : '';
+    hanchu.dataset.state = usable && liveValues.some((value) => value !== null && value !== undefined)
+      ? 'ok' : (battery?.error ? 'error' : 'warn');
+    hanchu.textContent = usable && liveValues.some((value) => value !== null && value !== undefined)
+      ? `Hanchu · ${updatedText || 'live'}` : `Hanchu · ${battery?.error ? 'unavailable' : 'no reading'}`;
+    $('flowUpdated').textContent = updatedText ? `Hanchu snapshot · ${updatedText}` : 'Latest readings';
+
+    const energyState = $('octopusStatus');
+    const energyHasRows = cachedResult?.energy?.intervals?.length > 0;
+    energyState.dataset.state = cachedResult?.energy?.error ? 'error' : (energyHasRows ? 'ok' : 'warn');
+    energyState.textContent = cachedResult?.energy?.error ? 'Octopus · unavailable'
+      : (energyHasRows ? `Octopus · ${cachedResult.energy.intervals.length} intervals` : 'Octopus · awaiting data');
+    const zappiRows = cachedResult?.ev?.intervals?.length || 0;
+    $('zappiStatus').dataset.state = cachedResult?.ev?.error ? 'error' : (zappiRows ? 'ok' : 'warn');
+    $('zappiStatus').textContent = cachedResult?.ev?.error ? 'Zappi · unavailable'
+      : (zappiRows ? `Zappi · ${zappiRows} intervals` : 'Zappi · no period data');
   }
   function renderBattery(battery) {
     const capacity = Math.max(0, num(getSettings().batteryCapacity, 18.8));
+    const socValue = nullableNum(battery?.soc);
+    const soc = socValue === null ? null : clamp(socValue, 0, 100);
+    const remaining = soc === null ? null : capacity * soc / 100;
     const charge = nullableNum(battery?.chargeTodayKwh);
     const discharge = nullableNum(battery?.dischargeTodayKwh);
-    const rawSoc = nullableNum(battery?.soc);
-    const soc = rawSoc === null ? null : clamp(rawSoc, 0, 100);
-    const remaining = soc === null ? null : capacity * soc / 100;
-    const hasData = remaining !== null || charge !== null || discharge !== null;
-    $('batteryEmpty').classList.toggle('hidden', hasData);
-    if (batteryChart) batteryChart.destroy();
-    let labels = [];
-    let values = [];
-    let colors = [];
-    if (remaining !== null) {
-      labels = ['Full capacity', `Remaining now (${soc}%)`];
-      values = [capacity, remaining];
-      colors = [COLORS.export, COLORS.battery];
-      $('batteryChartMeta').textContent = 'Battery capacity · energy left in the tank';
-    } else if (charge !== null || discharge !== null) {
-      labels = ['Charged today', 'Discharged today'];
-      values = [charge ?? 0, discharge ?? 0];
-      colors = [COLORS.battery, COLORS.export];
-      $('batteryChartMeta').textContent = 'Hanchu daily counters';
-    } else {
-      $('batteryChartMeta').textContent = 'Battery energy today';
-    }
-    if (typeof Chart !== 'undefined' && hasData) {
-      batteryChart = new Chart($('batteryChart'), {
-        type:'bar',
-        data:{ labels, datasets:[{ label:'kWh', data:values, backgroundColor:colors }] },
-        options:{
-          responsive:true, maintainAspectRatio:false,
-          plugins:{ legend:{ display:false } },
-          scales:{ x:{ grid:{ display:false } }, y:{ beginAtZero:true, title:{ display:true, text:'kWh' } } }
-        }
-      });
-    }
-    const power = battery?.batteryPowerW != null && Number.isFinite(Number(battery.batteryPowerW))
-      ? ` · ${fmt(battery.batteryPowerW)} W` : '';
-    if (!battery) {
-      $('batterySummary').textContent = 'No battery provider is configured or the latest reading is unavailable.';
+    $('batterySoc').textContent = soc === null ? '—' : `${soc.toFixed(0)}%`;
+    $('socRingText').textContent = soc === null ? '—' : `${soc.toFixed(0)}%`;
+    $('socRing').style.setProperty('--soc', soc === null ? 0 : soc);
+    $('batteryRemaining').textContent = remaining === null ? '—' : `${fmt(remaining)} kWh`;
+    $('batteryCapacityText').textContent = `of ${fmt(capacity)} kWh capacity`;
+    $('batteryTodaySummary').textContent = charge !== null || discharge !== null
+      ? `Today +${fmt(charge)} / −${fmt(discharge)} kWh` : 'Today’s counters unavailable';
+  }
+  function renderGas(gas) {
+    const intervals = gas?.intervals || [];
+    $('gasValue').textContent = '—';
+    $('gasCost').textContent = '—';
+    $('gasStandingCost').textContent = '—';
+    if (!gas) {
+      $('gasMeta').textContent = 'Add gas meter details in settings to show Octopus readings.';
       return;
     }
-    const summary = [];
-    if (remaining !== null) {
-      summary.push(`${soc}% remaining · ${fmt(remaining)} kWh left in the ${fmt(capacity)} kWh battery`);
-    } else {
-      summary.push('Current state of charge unavailable, so remaining energy cannot be calculated.');
+    if (gas.error) {
+      $('gasValue').textContent = 'Unavailable';
+      $('gasMeta').textContent = gas.error;
+      return;
     }
-    if (charge !== null || discharge !== null) {
-      summary.push(`Today: charged ${charge === null ? 'unavailable' : `${fmt(charge)} kWh`}; discharged ${discharge === null ? 'unavailable' : `${fmt(discharge)} kWh`}.`);
+    if (!intervals.length) {
+      $('gasValue').textContent = 'No readings yet';
+      $('gasMeta').textContent = 'Octopus gas data is delayed; try Yesterday or refresh later.';
+      return;
     }
-    $('batterySummary').textContent = `${summary.join(' ')}${power}`;
+    const totalKwh = intervals.reduce((sum, row) => sum + Math.max(0, num(row.kwh)), 0);
+    const totalRaw = intervals.reduce((sum, row) => sum + Math.max(0, num(row.rawConsumption)), 0);
+    const unitRates = gas.rates?.unit || [];
+    const standingRates = gas.rates?.standing || [];
+    let unitCost = 0;
+    let unitRatesComplete = unitRates.length > 0;
+    let standingCost = 0;
+    let standingRatesComplete = standingRates.length > 0;
+    const days = new Map();
+    for (const row of intervals) {
+      const instant = Date.parse(row.start);
+      if (!Number.isFinite(instant)) {
+        unitRatesComplete = false;
+        continue;
+      }
+      days.set(ukParts(instant).date, instant);
+      const rate = rateAt(unitRates, instant);
+      if (rate === null) unitRatesComplete = false;
+      else unitCost += Math.max(0, num(row.kwh)) * rate / 100;
+    }
+    for (const instant of days.values()) {
+      const rate = rateAt(standingRates, instant);
+      if (rate === null) standingRatesComplete = false;
+      else standingCost += rate / 100;
+    }
+    const totalComplete = unitRatesComplete && standingRatesComplete;
+    $('gasValue').textContent = `${fmt(totalKwh)} kWh`;
+    $('gasCost').textContent = totalComplete
+      ? fmtMoney(unitCost + standingCost)
+      : (gas.meter?.tariffCode ? 'Tariff data incomplete' : 'Tariff not set');
+    $('gasStandingCost').textContent = standingRatesComplete ? fmtMoney(standingCost) : '—';
+    const rawNote = gas.unit === 'm3' ? `${fmt(totalRaw)} m³ meter volume · converted to kWh` : 'Meter readings already in kWh';
+    const tariffNote = unitRatesComplete
+      ? `${days.size} day(s); unit rate and standing charge applied.`
+      : 'Unit-rate or standing-charge coverage is incomplete.';
+    $('gasMeta').textContent = `${rawNote}. ${tariffNote}`;
   }
   function renderCosts(daily, energy) {
-    const total = (key) => daily.reduce((sum, day) => sum + day[key], 0);
-    const cards = [
-      moneyKpi('Estimated import cost',total('importCost'),COLORS.standard),
-      moneyKpi('Peak / standard cost',total('standardCost'),COLORS.standard),
-      moneyKpi('Off-peak cost',total('offPeakCost'),COLORS.homeLow)
-    ];
-    $('costGrid').replaceChildren(...cards);
-    const rateAvailable = (energy.rates?.standard || []).length || (energy.rates?.night || []).length;
-    const rateNote = rateAvailable ? 'kWh per UK calendar day · tariff costs estimated from API rates' : 'kWh per UK calendar day · add a tariff code to estimate costs';
-    const batteryNote = 'Hanchu history inferred from Octopus; today counter used if Octopus history is missing';
-    $('chartMeta').textContent = daily.some((day) => day.estimated)
-      ? `${rateNote} · recent import estimated from Zappi + Hanchu · ${batteryNote}`
-      : `${rateNote} · ${batteryNote}`;
+    const offPeak = totalFor(daily, 'offPeakCost');
+    const peak = totalFor(daily, 'standardCost');
+    const savings = totalFor(daily, 'batterySavings');
+    const totalCost = offPeak + peak;
+    const imported = totalFor(daily, 'importKwh');
+    const hasUsageData = (energy.intervals || []).length > 0
+      || (cachedResult?.ev?.intervals || []).length > 0
+      || daily.some((day) => day.batteryKwh > 0);
+    $('periodCost').textContent = hasUsageData ? fmtMoney(totalCost) : '—';
+    $('costDonutTotal').textContent = hasUsageData ? fmtMoney(totalCost) : '—';
+    $('periodEnergy').textContent = `${fmt(imported)} kWh imported`;
+    $('offPeakCost').textContent = hasUsageData ? fmtMoney(offPeak) : '—';
+    $('peakCost').textContent = hasUsageData ? fmtMoney(peak) : '—';
+    $('batterySavings').textContent = hasUsageData ? fmtMoney(savings) : '—';
+    $('exportCredit').textContent = 'Not connected';
+    const ratesAvailable = (energy.rates?.standard || []).length || (energy.rates?.night || []).length;
+    $('costNote').textContent = !hasUsageData
+      ? 'No usage readings are available for this period; cost is not calculated.'
+      : ratesAvailable
+      ? 'Estimated import cost from Octopus unit rates; standing charges and export credits are not included. *Battery saving is an estimate.'
+      : `No tariff rates returned; estimates use ${DEFAULT_OFFPEAK_RATE.toFixed(1)}p off-peak and ${DEFAULT_STANDARD_RATE.toFixed(1)}p peak. Standing charges and export credits are excluded.`;
+    if (costChart) costChart.destroy();
+    if (typeof Chart !== 'undefined' && hasUsageData) {
+      costChart = new Chart($('costChart'), {
+        type:'doughnut',
+        data:{ labels:['Off-peak import','Peak import'], datasets:[{ data:[offPeak,peak], backgroundColor:['#5b7c6a','#d69a2d'], borderWidth:0, hoverOffset:4 }] },
+        options:{ responsive:true, maintainAspectRatio:false, cutout:'76%', plugins:{ legend:{display:false}, tooltip:{ callbacks:{ label:(item) => `${item.label}: ${fmtMoney(item.raw)}` } } } }
+      });
+    }
   }
-  function renderSavings(daily) {
-    const batteryKwh = daily.reduce((sum, day) => sum + day.batteryKwh, 0);
-    const savings = daily.reduce((sum, day) => sum + day.batterySavings, 0);
-    const card = $('savingsCard');
-    // Show only when there's battery kWh and a positive saving (rates available).
-    if (batteryKwh <= 0 || savings <= 0) { card.classList.add('hidden'); return; }
-    card.classList.remove('hidden');
-    const days = daily.filter((day) => day.batteryKwh > 0).length;
-    const perKwh = batteryKwh > 0 ? (savings / batteryKwh * 100) : 0;
-    const perDay = days > 0 ? savings / days : savings;
-    $('savingsGrid').replaceChildren(
-      moneyKpi('Total battery savings', savings, COLORS.battery),
-      kpi('kWh stored off-peak', batteryKwh, COLORS.ev, `${days} charging day(s) · ${perKwh.toFixed(1)} p/kWh saved`),
-      moneyKpi('Average saved / day', perDay, COLORS.homeLow)
-    );
+  function renderUsageChart(profile, settings) {
+    if (usageChart) usageChart.destroy();
+    const canvas = $('usageChart');
+    const hasValues = profile.measuredSlots > 0 || profile.ev.some((value) => value > 0);
+    canvas.classList.toggle('hidden', !hasValues);
+    if (!hasValues || typeof Chart === 'undefined') {
+      $('chartMeta').textContent = profile.measuredSlots
+        ? 'Chart library unavailable; readings were fetched successfully.'
+        : 'No half-hourly import readings for this period yet. Octopus data can arrive a day or two late.';
+      return;
+    }
+    const offPeakBand = {
+      id:'offPeakBand',
+      beforeDatasetsDraw(chart) {
+        const { ctx, chartArea, scales } = chart;
+        const x = scales.x;
+        if (!chartArea || !x) return;
+        const step = Math.abs(x.getPixelForValue(1) - x.getPixelForValue(0));
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(chartArea.left, chartArea.top, chartArea.right - chartArea.left, chartArea.bottom - chartArea.top);
+        ctx.clip();
+        for (let index = 0; index < 48; index += 1) {
+          if (!isOffPeak(index * 30, settings)) continue;
+          const centre = x.getPixelForValue(index);
+          ctx.fillStyle = 'rgba(91,124,106,.09)';
+          ctx.fillRect(centre - step / 2, chartArea.top, step, chartArea.bottom - chartArea.top);
+        }
+        ctx.restore();
+      }
+    };
+    usageChart = new Chart(canvas, {
+      type:'bar',
+      data:{ labels:profile.labels, datasets:[
+        { label:'Other import', data:profile.home, backgroundColor:COLORS.homeLow, stack:'energy', borderRadius:2 },
+        { label:'Hanchu charge (estimated)', data:profile.battery, backgroundColor:COLORS.battery, stack:'energy', borderRadius:2 },
+        { label:'Zappi energy', data:profile.ev, backgroundColor:COLORS.ev, stack:'energy', borderRadius:2 }
+      ] },
+      plugins:[offPeakBand],
+      options:{
+        responsive:true, maintainAspectRatio:false,
+        interaction:{ mode:'index', intersect:false },
+        plugins:{ legend:{ position:'bottom', labels:{ usePointStyle:true, boxWidth:7, boxHeight:7, padding:12, font:{size:9} } },
+          tooltip:{ callbacks:{ label:(item) => `${item.dataset.label}: ${fmt(item.raw)} kWh` } } },
+        scales:{
+          x:{ stacked:true, grid:{display:false}, ticks:{ autoSkip:false, maxRotation:0, font:{size:9},
+            callback:(value,index) => index % 8 === 0 ? profile.labels[index] : '' } },
+          y:{ stacked:true, beginAtZero:true, grid:{color:'#edf0ea'}, ticks:{font:{size:9}, maxTicksLimit:4} }
+        }
+      }
+    });
+    $('chartMeta').textContent = profile.dates.length > 1
+      ? `Average half-hour slot across ${profile.dates.length} UK day(s); shaded slots are off-peak.`
+      : 'Scrub or tap a bar for exact kWh. Shaded slots are off-peak; battery split is estimated.';
   }
-  async function fetchUsage() {
+  function renderDashboard(result, from, to) {
+    cachedResult = result;
+    const daily = result.daily;
+    const settings = getSettings();
+    const selectedLabel = selectedPeriod === 'today' ? 'Today'
+      : selectedPeriod === 'yesterday' ? 'Yesterday'
+      : selectedPeriod === 'week' ? '7 days' : `${from} – ${to}`;
+    $('periodLabel').textContent = `${selectedLabel} · UK time`;
+    $('costPeriod').textContent = selectedLabel;
+    $('profileBadge').textContent = daily.length > 1 ? `${daily.length}-day average` : '48 slots';
+    renderFlow(result.battery, daily);
+    renderBattery(result.battery);
+    renderGas(result.energy.gas);
+    renderCosts(daily, result.energy);
+    renderUsageChart(buildProfile(result.energy, result.ev, settings, from, to), settings);
+    $('availabilityNote').textContent = result.errors.length
+      ? `Some sources are unavailable: ${result.errors.join(' · ')}`
+      : (daily.some((day) => day.estimated)
+        ? 'Recent Octopus import is incomplete; Zappi and Hanchu readings are used where available. Estimates are labelled.'
+        : 'Readings are from connected providers. Inferred battery charging is an estimate; unavailable sources are not replaced with sample values.');
+  }
+  function applyPeriod(period, load = true) {
+    selectedPeriod = period;
+    const today = ukDate();
+    const from = period === 'yesterday' ? shiftDate(today, -1)
+      : period === 'week' ? shiftDate(today, -6) : today;
+    const to = period === 'yesterday' ? from : today;
+    $('startDate').value = from;
+    $('endDate').value = to;
+    for (const button of document.querySelectorAll('.period-tab')) {
+      button.setAttribute('aria-pressed', String(button.dataset.period === period));
+    }
+    $('periodLabel').textContent = `${period === 'today' ? 'Today' : period === 'yesterday' ? 'Yesterday' : '7 days'} · UK time`;
+    $('costPeriod').textContent = period === 'today' ? 'Today' : period === 'yesterday' ? 'Yesterday' : '7 days';
+    if (load && project) fetchUsage({ forceRefresh:false });
+    else if (load) setStatus('usageStatus', 'Connect with the key icon to load readings.');
+  }
+  function cacheId(projectId, from, to) {
+    return `${projectId}:${from}:${to}`;
+  }
+  function readUsageCache(projectId, from, to) {
+    try {
+      const cache = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}');
+      const key = cacheId(projectId, from, to);
+      const entry = cache[key];
+      if (!entry?.payload) return null;
+      const ttl = to >= ukDate() ? 3 * 60 * 1000 : 8 * 60 * 60 * 1000;
+      if (!Number.isFinite(entry.savedAt) || Date.now() - entry.savedAt > ttl) return null;
+      return entry.payload;
+    } catch {
+      return null;
+    }
+  }
+  function writeUsageCache(projectId, from, to, payload) {
+    try {
+      const cache = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}');
+      cache[cacheId(projectId, from, to)] = { savedAt:Date.now(), payload };
+      const entries = Object.entries(cache).sort((a,b) => b[1].savedAt - a[1].savedAt).slice(0,8);
+      localStorage.setItem(CACHE_KEY, JSON.stringify(Object.fromEntries(entries)));
+    } catch {
+      addLog('Local readings cache could not be updated.', 'warn');
+    }
+  }
+  function clearUsageCache(projectId) {
+    if (!projectId) return;
+    try {
+      const cache = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}');
+      for (const key of Object.keys(cache)) if (key.startsWith(`${projectId}:`)) delete cache[key];
+      localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
+    } catch {
+      localStorage.removeItem(CACHE_KEY);
+    }
+  }
+  function renderPayload(payload, from, to) {
+    const result = aggregate(payload, getSettings(), from, to);
+    renderDashboard(result, from, to);
+    const intervalCount = result.energy.intervals?.length || 0;
+    setStatus('usageStatus', result.energy.error
+      ? `Octopus electricity unavailable: ${result.energy.error}`
+      : `Updated ${new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})} · ${intervalCount} Octopus intervals`,
+    result.energy.error ? 'warn' : 'ok');
+    result.errors.forEach((message) => addLog(message, 'warn'));
+    return result;
+  }
+  async function fetchUsage({ forceRefresh = true } = {}) {
     setStatus('usageStatus', '');
     $('fetchBtn').disabled = true;
+    $('refreshBtn').disabled = true;
+    $('refreshBtn').classList.add('is-loading');
     try {
       if (!project) throw new Error('Connect to your project first.');
       const from = $('startDate').value;
       const to = $('endDate').value;
       if (!from || !to || from > to) throw new Error('Choose a valid start and end date.');
+      if (!forceRefresh) {
+        const cached = readUsageCache(project.id, from, to);
+        if (cached) {
+          renderPayload(cached, from, to);
+          setStatus('usageStatus', 'Loaded recent cached readings · use refresh for new data.', 'ok');
+          return;
+        }
+      }
       const params = new URLSearchParams({ from:ukMidnightIso(from), to:ukMidnightIso(shiftDate(to, 1)) });
       setStatus('usageStatus', 'Fetching provider data…');
       const payload = await api(`/api/usage?${params}`);
-      const result = aggregate(payload, getSettings(), from, to);
-      if (result.errors.length) result.errors.forEach((message) => addLog(message, 'warn'));
-      renderKpis(result.daily);
-      renderUsageChart(result.daily);
-      renderCosts(result.daily, result.energy);
-      renderSavings(result.daily);
-      renderBattery(result.battery);
-      $('results').classList.remove('hidden');
-      const intervalCount = result.energy.intervals?.length || 0;
-      setStatus('usageStatus', result.energy.error
-        ? `Energy data unavailable: ${result.energy.error}`
-        : `Updated. ${intervalCount} energy intervals across ${result.daily.length} day(s).`,
-      result.energy.error ? 'warn' : 'ok');
-      addLog(`Usage loaded for ${from} to ${to}: ${intervalCount} intervals.`, 'ok');
+      writeUsageCache(project.id, from, to, payload);
+      renderPayload(payload, from, to);
+      addLog(`Usage loaded for ${from} to ${to}: ${payload.data?.energy?.intervals?.length || 0} Octopus intervals.`, 'ok');
     } catch (error) {
       setStatus('usageStatus', error.message, 'error');
       addLog(error.message, 'error');
     } finally {
       $('fetchBtn').disabled = !project;
+      $('refreshBtn').disabled = !project;
+      $('refreshBtn').classList.remove('is-loading');
     }
   }
   function forgetProject() {
+    clearUsageCache(project?.id);
     localStorage.removeItem(STORAGE_KEY);
     token = '';
     project = null;
@@ -782,14 +1229,43 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
     $('projectState').dataset.state = '';
     $('disconnectBtn').classList.add('hidden');
     $('fetchBtn').disabled = true;
-    $('results').classList.add('hidden');
+    $('refreshBtn').disabled = true;
+    cachedResult = null;
+    clearDashboard();
     setStatus('connectionStatus', 'Project key removed from this browser.');
+    setStatus('usageStatus', 'Connect with the key icon to load readings.');
     addLog('Project key forgotten on this device.');
   }
+  function clearDashboard() {
+    if (usageChart) usageChart.destroy();
+    if (costChart) costChart.destroy();
+    usageChart = null;
+    costChart = null;
+    cachedResult = null;
+    $('usageChart').classList.remove('hidden');
+    for (const id of ['solarValue','gridValue','homeValue','flowSoc','batterySoc','socRingText','batteryRemaining',
+      'offPeakCost','peakCost','batterySavings','periodCost','costDonutTotal']) $(id).textContent = '—';
+    $('flowBatteryPower').textContent = 'Battery —';
+    $('evValue').textContent = '—';
+    $('periodEnergy').textContent = '— kWh imported';
+    $('batteryCapacityText').textContent = `of ${fmt(getSettings().batteryCapacity)} kWh capacity`;
+    $('batteryTodaySummary').textContent = 'Awaiting Hanchu';
+    $('gasValue').textContent = '—';
+    $('gasCost').textContent = '—';
+    $('gasStandingCost').textContent = '—';
+    $('gasMeta').textContent = 'Add gas meter details in settings to show Octopus readings.';
+    $('socRing').style.setProperty('--soc', 0);
+    $('exportCredit').textContent = 'Not connected';
+    $('costNote').textContent = 'Connect a project to calculate import costs.';
+    $('chartMeta').textContent = 'Connect a project to load half-hourly readings.';
+    $('availabilityNote').textContent = 'Connect a project to load readings. No sample values are shown.';
+    $('flowUpdated').textContent = 'Latest readings';
+    for (const id of ['hanchuStatus','octopusStatus','zappiStatus']) {
+      $(id).textContent = `${id === 'hanchuStatus' ? 'Hanchu' : id === 'octopusStatus' ? 'Octopus' : 'Zappi'} · waiting`;
+      $(id).dataset.state = '';
+    }
+  }
   function init() {
-    const today = ukDate();
-    $('endDate').value = today;
-    $('startDate').value = shiftDate(today, -8);
     $('batteryActiveFrom').value = '';
     let stored = {};
     try { stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch { /* ignore invalid local data */ }
@@ -797,26 +1273,44 @@ input:focus { border-color:var(--accent-2); box-shadow:0 0 0 3px rgba(56,189,248
     token = stored.token || '';
     $('apiBase').value = apiBase;
     $('projectToken').value = token;
-    const theme = localStorage.getItem(THEME_KEY) || 'light';
-    document.documentElement.dataset.theme = theme;
-    $('themeToggle').addEventListener('click', () => {
-      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-      document.documentElement.dataset.theme = next;
-      localStorage.setItem(THEME_KEY, next);
-    });
-    $('connectBtn').addEventListener('click', () => connect().catch((error) => {
+    $('connectBtn').addEventListener('click', () => connect({ autoFetch:true }).catch((error) => {
       $('projectState').textContent = 'Not connected';
       setStatus('connectionStatus', error.message, 'error');
       addLog(error.message, 'error');
     }));
     $('disconnectBtn').addEventListener('click', forgetProject);
     $('saveSettingsBtn').addEventListener('click', saveSettings);
-    $('fetchBtn').addEventListener('click', fetchUsage);
+    $('fetchBtn').addEventListener('click', () => {
+      selectedPeriod = 'custom';
+      for (const button of document.querySelectorAll('.period-tab')) button.setAttribute('aria-pressed','false');
+      $('periodLabel').textContent = `${$('startDate').value} – ${$('endDate').value} · UK time`;
+      $('costPeriod').textContent = 'Custom range';
+      fetchUsage({ forceRefresh:true });
+    });
+    $('refreshBtn').addEventListener('click', () => fetchUsage({ forceRefresh:true }));
+    for (const button of document.querySelectorAll('.period-tab')) {
+      button.addEventListener('click', () => applyPeriod(button.dataset.period));
+    }
+    $('settingsOpen').addEventListener('click', () => $('settingsDialog').showModal());
+    $('settingsClose').addEventListener('click', () => $('settingsDialog').close());
+    $('infoOpen').addEventListener('click', () => $('infoDialog').showModal());
+    $('infoClose').addEventListener('click', () => $('infoDialog').close());
+    for (const dialog of document.querySelectorAll('dialog')) {
+      dialog.addEventListener('click', (event) => {
+        if (event.target === dialog) dialog.close();
+      });
+    }
+    applyPeriod('today', false);
     if (token) connect({ autoFetch:true }).catch((error) => {
       $('projectState').textContent = 'Connection failed';
       setStatus('connectionStatus', error.message, 'error');
       addLog(error.message, 'error');
     });
+    else {
+      $('connectionPanel').open = true;
+      $('refreshBtn').disabled = true;
+      $('settingsDialog').showModal();
+    }
   }
   document.addEventListener('DOMContentLoaded', init);
 })();
