@@ -186,6 +186,13 @@ button { color: inherit; }
 .field-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:11px; }
 .field { display:flex; min-width:0; flex-direction:column; gap:5px; }
 .label { font-size:11px; font-weight:650; }
+.project-key-row { display:grid; grid-template-columns:minmax(0,1fr) 38px; align-items:center; gap:7px; }
+.copy-key-btn {
+  width:38px; height:38px; display:inline-grid; place-items:center; padding:0;
+  border:1px solid var(--border); border-radius:10px; background:var(--panel); cursor:pointer;
+}
+.copy-key-btn:hover { border-color:var(--accent); color:var(--accent-dark); }
+.copy-key-btn svg { width:17px; height:17px; }
 input[type="text"],input[type="password"],input[type="number"],input[type="date"],input[type="time"],input[type="url"],select {
   width:100%; min-width:0; padding:9px 10px; border:1px solid var(--border); border-radius:10px;
   background:var(--panel-soft); color:var(--text); font-size:13px; outline:none;
@@ -361,7 +368,18 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
       <details class="panel" id="connectionPanel">
         <summary><span class="panel-title">Project connection</span><span class="panel-sub">Project key stays in this browser.</span></summary>
         <div class="panel-body">
-          <label class="field"><span class="label">Project key</span><input id="projectToken" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your project key"></label>
+          <div class="field">
+            <label class="label" for="projectToken">Project key</label>
+            <div class="project-key-row">
+              <input id="projectToken" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your project key">
+              <button class="copy-key-btn" id="copyProjectTokenBtn" type="button" aria-label="Copy project key" title="Copy project key">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="8" y="8" width="12" height="12" rx="2"></rect>
+                  <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
           <span class="hint">Never include your key in a URL or share it publicly.</span>
           <details class="advanced-settings">
             <summary>Advanced connection settings</summary>
@@ -583,6 +601,19 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
   }
   function saveConnection() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ apiBase, token }));
+  }
+  async function copyProjectToken() {
+    const value = $('projectToken').value.trim();
+    if (!value) {
+      setStatus('connectionStatus', 'No project key is saved in this browser.', 'error');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(value);
+      setStatus('connectionStatus', 'Project key copied to clipboard.', 'ok');
+    } catch {
+      setStatus('connectionStatus', 'Clipboard access was blocked. Check browser permissions and try again.', 'error');
+    }
   }
   function apiUrl(path) { return `${apiBase.replace(/\/+$/, '')}${path}`; }
   async function api(path, options = {}) {
@@ -1540,6 +1571,7 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
     token = stored.token || '';
     $('apiBase').value = apiBase;
     $('projectToken').value = token;
+    $('copyProjectTokenBtn').addEventListener('click', copyProjectToken);
     $('connectBtn').addEventListener('click', () => connect({ autoFetch:true }).catch((error) => {
       $('projectState').textContent = 'Not connected';
       setStatus('connectionStatus', error.message, 'error');
