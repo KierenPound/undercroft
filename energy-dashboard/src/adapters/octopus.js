@@ -9,6 +9,8 @@
 import { ApiError } from '../lib/http.js';
 
 const BASE = 'https://api.oegb-kraken.energy/v1';
+const GRAPHQL = 'https://api.octopus.energy/v1/graphql/';
+const HALF_HOUR_MS = 30 * 60 * 1000;
 
 /** Octopus uses HTTP Basic with the API key as the username and no password. */
 const basic = (apiKey) => 'Basic ' + btoa(apiKey + ':');
@@ -31,6 +33,182 @@ async function getJson(url, apiKey) {
       `Octopus request failed (HTTP ${res.status}) — ${hint}.`);
   }
   return res.json();
+}
+
+async function graphqlRequest(query, variables, jwt) {
+  const res = await fetch(GRAPHQL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(jwt ? { Authorization: `JWT ${jwt}` } : {})
+    },
+    body: JSON.stringify({ query, variables })
+  });
+  let payload = {};
+  try { payload = await res.json(); } catch { /* report a safe generic error below */ }
+  if (!res.ok) {
+    throw new ApiError(502, `Octopus Home Mini request failed (HTTP ${res.status}).`);
+  }
+  if (!payload.data && payload.errors?.length) {
+    throw new ApiError(502, `Octopus Home Mini request failed: ${payload.errors[0].message}`);
+  }
+  return { data: payload.data ?? {}, errors: payload.errors ?? [] };
+}
+
+function selectHomeMiniDevice(agreements, pointField, pointId, serial) {
+  const meters = (agreements ?? []).flatMap((agreement) => {
+    const point = agreement?.meterPoint;
+    return (point?.meters ?? []).map((meter) => ({
+      pointId: String(point?.[pointField] ?? ''),
+      serial: String(meter?.serialNumber ?? ''),
+      smartDevices: meter?.smartDevices ?? []
+    }));
+  });
+  if (!meters.length) return null;
+
+  let candidates = meters;
+  if (pointId) {
+    candidates = candidates.filter((meter) => meter.pointId === String(pointId));
+    if (!candidates.length) return null;
+  }
+  if (serial) {
+    candidates = candidates.filter((meter) => meter.serial === String(serial));
+    if (!candidates.length) return null;
+  } else if (candidates.length !== 1) {
+    return null;
+  }
+
+  const deviceId = candidates
+    .flatMap((meter) => meter.smartDevices)
+    .map((device) => String(device?.deviceId ?? '').trim())
+    .find((id) => /^[A-Fa-f0-9-]{8,64}$/.test(id));
+  return deviceId || null;
+}
+
+function telemetryIntervals(readings = []) {
+  const buckets = new Map();
+  for (const reading of readings) {
+    const readAt = Date.parse(reading?.readAt);
+    const deltaWh = Number(reading?.consumptionDelta);
+    if (!Number.isFinite(readAt) || !Number.isFinite(deltaWh)) continue;
+    // GraphQL readAt marks the end of a half-hour measurement period.
+    const startMs = Math.ceil(readAt / HALF_HOUR_MS) * HALF_HOUR_MS - HALF_HOUR_MS;
+    const start = new Date(startMs).toISOString();
+    const current = buckets.get(start) ?? {
+      start,
+      end: new Date(startMs + HALF_HOUR_MS).toISOString(),
+      kwh: 0,
+      source: 'home-mini'
+    };
+    const kwh = Math.max(0, deltaWh) / 1000;
+    current.kwh += kwh;
+    buckets.set(start, current);
+  }
+  return [...buckets.values()].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+}
+
+/**
+ * Discover paired smart-meter devices and fetch near-live telemetry for today.
+ * The Octopus API key and short-lived JWT remain server-side.
+ * @param {{apiKey:string, accountNumber:string, mpan?:string, serial?:string,
+ *   gasMprn?:string, gasSerial?:string, fromIso:string, toIso:string}} args
+ */
+export async function fetchHomeMiniTelemetry(args) {
+  const { apiKey, accountNumber, mpan, serial, gasMprn, gasSerial, fromIso, toIso } = args;
+  if (!apiKey || !accountNumber) {
+    throw new ApiError(400, 'Octopus account number and API key are required for Home Mini data.');
+  }
+
+  const auth = await graphqlRequest(
+    'mutation ObtainKrakenToken($input: ObtainJSONWebTokenInput!) { obtainKrakenToken(input: $input) { token } }',
+    { input: { APIKey: apiKey } }
+  );
+  const jwt = auth.data?.obtainKrakenToken?.token;
+  if (!jwt) throw new ApiError(502, 'Octopus Home Mini authentication failed; check the saved API key.');
+
+  const accountResult = await graphqlRequest(
+    `query HomeMiniDevices($accountNumber: String!) {
+      account(accountNumber: $accountNumber) {
+        electricityAgreements(active: true) {
+          meterPoint {
+            mpan
+            meters(includeInactive: false) {
+              serialNumber
+              smartDevices { deviceId }
+            }
+          }
+        }
+        gasAgreements(active: true) {
+          meterPoint {
+            mprn
+            meters(includeInactive: false) {
+              serialNumber
+              smartDevices { deviceId }
+            }
+          }
+        }
+      }
+    }`,
+    { accountNumber },
+    jwt
+  );
+  const account = accountResult.data?.account;
+  if (!account) throw new ApiError(502, 'Octopus did not return account details for Home Mini discovery.');
+
+  const electricityConfigured = Boolean(mpan || serial);
+  const gasConfigured = Boolean(gasMprn || gasSerial);
+  const electricityId = electricityConfigured
+    ? selectHomeMiniDevice(account.electricityAgreements, 'mpan', mpan, serial)
+    : null;
+  const gasId = gasConfigured
+    ? selectHomeMiniDevice(account.gasAgreements, 'mprn', gasMprn, gasSerial)
+    : null;
+  const feeds = {
+    electricity: { live: Boolean(electricityId), intervals: [] },
+    gas: { live: Boolean(gasId), intervals: [] }
+  };
+  if (electricityConfigured && !electricityId) {
+    feeds.electricity.error = 'No paired Home Mini device was found for the configured electricity meter.';
+  }
+  if (gasConfigured && !gasId) {
+    feeds.gas.error = 'No paired Home Mini device was found for the configured gas meter.';
+  }
+  if (!electricityId && !gasId) return feeds;
+
+  const now = Date.now();
+  const requestedStart = Date.parse(fromIso);
+  const requestedEnd = Date.parse(toIso);
+  const endMs = Math.min(requestedEnd, now);
+  if (!Number.isFinite(requestedStart) || !Number.isFinite(endMs) || requestedStart >= endMs) {
+    return feeds;
+  }
+  const start = new Date(requestedStart).toISOString();
+  const end = new Date(endMs).toISOString();
+  const selections = [];
+  if (electricityId) {
+    selections.push(`electricity: smartMeterTelemetry(deviceId: "${electricityId}", grouping: HALF_HOURLY, start: $start, end: $end) {
+      readAt consumptionDelta demand
+    }`);
+  }
+  if (gasId) {
+    selections.push(`gas: smartMeterTelemetry(deviceId: "${gasId}", grouping: HALF_HOURLY, start: $start, end: $end) {
+      readAt consumptionDelta demand
+    }`);
+  }
+  const telemetry = await graphqlRequest(
+    `query HomeMiniTelemetry($start: DateTime!, $end: DateTime!) { ${selections.join('\n')} }`,
+    { start, end },
+    jwt
+  );
+
+  for (const kind of ['electricity', 'gas']) {
+    if (!feeds[kind].live) continue;
+    const rows = telemetry.data?.[kind];
+    feeds[kind].intervals = telemetryIntervals(rows ?? []);
+    const error = telemetry.errors.find((item) => item.path?.[0] === kind);
+    if (error) feeds[kind].error = String(error.message).slice(0, 180);
+  }
+  return feeds;
 }
 
 /**
@@ -250,7 +428,10 @@ export const octopusAdapter = {
    * @param {import('./types.js').AdapterOptions} opts
    */
   async fetch(creds, opts) {
-    const { apiKey, mpan, serial, tariffCode, productCode, gasMprn, gasSerial, gasTariffCode, gasUnit } = creds ?? {};
+    const {
+      apiKey, accountNumber, mpan, serial, tariffCode, productCode,
+      gasMprn, gasSerial, gasTariffCode, gasUnit
+    } = creds ?? {};
     if (!apiKey) throw new ApiError(400, 'Octopus: apiKey is required.');
 
     const resolvedProduct = productCode || productCodeFromTariff(tariffCode);
@@ -317,6 +498,30 @@ export const octopusAdapter = {
       }
     }
 
+    let homeMini = null;
+    if (opts.homeMiniFromIso && accountNumber) {
+      try {
+        homeMini = await fetchHomeMiniTelemetry({
+          apiKey, accountNumber, mpan, serial, gasMprn, gasSerial,
+          fromIso: opts.homeMiniFromIso,
+          toIso: opts.toIso
+        });
+      } catch (error) {
+        homeMini = {
+          electricity: {
+            live: false,
+            intervals: [],
+            ...((mpan || serial) ? { error: error.message } : {})
+          },
+          gas: {
+            live: false,
+            intervals: [],
+            ...((gasMprn || gasSerial) ? { error: error.message } : {})
+          }
+        };
+      }
+    }
+
     return {
       source: 'octopus',
       meter: {
@@ -328,7 +533,8 @@ export const octopusAdapter = {
       rates,
       ...(energyError ? { error: energyError } : {}),
       ...(ratesError ? { ratesError } : {}),
-      gas
+      gas,
+      ...(homeMini ? { homeMini } : {})
     };
   }
 };

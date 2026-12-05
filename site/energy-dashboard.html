@@ -364,7 +364,7 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
             </label>
           </div>
           <div class="actions"><button class="btn btn-secondary" id="autoFillGasBtn" type="button">Auto-fill gas details</button><span class="status" id="gasLookupStatus" role="status" aria-live="polite"></span></div>
-          <p class="hint">Auto-fill uses your saved Octopus API key and account number. Confirm the meter unit: gas REST readings are usually delayed by at least a day; SMETS2 m³ readings are converted to kWh using the standard correction and calorific-value formula.</p>
+          <p class="hint">Auto-fill uses your saved Octopus API key and account number. The active tariff for the saved MPRN and meter serial is checked whenever you connect. Confirm the meter unit: gas REST readings are usually delayed by at least a day; SMETS2 m³ readings are converted to kWh using the standard correction and calorific-value formula.</p>
           <div class="group-title">Hanchu Battery (optional)</div>
           <div class="field-grid">
             <label class="field"><span class="label">Hanchu account</span><input id="hanchuAccount" type="text" autocomplete="username"></label>
@@ -414,10 +414,10 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
       <p class="dialog-copy">This dashboard displays readings from the connected providers. Figures are never filled with mock data.</p>
       <ul class="source-list">
         <li><strong>Hanchu:</strong> latest battery SoC, battery power, PV power, grid power and house-load power, plus daily battery charge/discharge counters. No whole-house daily kWh counter is currently mapped, and historical half-hourly battery or solar data is not available here.</li>
-        <li><strong>Octopus:</strong> half-hourly electricity import and available unit rates. Recent consumption can be delayed by the supplier.</li>
+        <li><strong>Octopus:</strong> settled REST readings power historical views; a paired Home Mini can add near-live half-hourly readings for today. Refresh manually to request updated telemetry.</li>
         <li><strong>Zappi:</strong> historical half-hourly charging energy. The current integration does not return live Zappi charging power.</li>
         <li><strong>Battery estimate:</strong> historical overnight charging is inferred from Octopus import minus Zappi energy and a configured base load, bounded by the inverter rate and battery capacity.</li>
-        <li><strong>Gas:</strong> optional Octopus half-hourly readings use the configured MPRN, meter serial, unit and gas tariff. m³ readings are converted with 1.02264 × 39.4 ÷ 3.6; gas unit rates and standing charges come from the tariff API. Recent readings may be delayed.</li>
+        <li><strong>Gas:</strong> optional Octopus readings use the configured MPRN, meter serial, unit and gas tariff. Settled REST m³ readings are converted with 1.02264 × 39.4 ÷ 3.6; Home Mini telemetry is reported in kWh. Gas unit rates and standing charges come from the tariff API; settled readings may be delayed.</li>
         <li><strong>Export:</strong> export credit needs separate meter/API configuration. Electricity import cost excludes standing charges; gas costs show standing charges separately when the tariff API provides them.</li>
       </ul>
     </div>
@@ -571,6 +571,7 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
       applyProjectSettings(project.settings || {});
       applyProviderConfig(project.providers || {});
       saveConnection();
+      await refreshGasTariff();
       setStatus('connectionStatus', `Connected${project.name ? ` to ${project.name}` : ''}.`, 'ok');
       addLog('Project connection verified.', 'ok');
       $('connectionPanel').open = false;
@@ -620,6 +621,31 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
     $('gasMprn').value = meter.mprn || '';
     $('gasSerial').value = meter.serial || '';
     $('gasTariffCode').value = meter.tariffCode || '';
+  }
+  async function refreshGasTariff() {
+    const accountNumber = $('octopusAccountNumber').value.trim();
+    const mprn = $('gasMprn').value.trim();
+    const serial = $('gasSerial').value.trim();
+    if (!project?.providers?.energy?.configured || !accountNumber || !mprn || !serial) return;
+
+    try {
+      const response = await api('/api/octopus/account', {
+        method:'POST',
+        body:JSON.stringify({ accountNumber })
+      });
+      const matches = (response.gasMeters || []).filter((meter) =>
+        String(meter.mprn) === mprn && String(meter.serial) === serial
+      );
+      if (matches.length !== 1 || !matches[0].tariffCode) return;
+      if ($('gasTariffCode').value.trim() === matches[0].tariffCode) return;
+
+      $('gasTariffCode').value = matches[0].tariffCode;
+      setStatus('gasLookupStatus', 'Active gas tariff refreshed from your Octopus account.', 'ok');
+      addLog('Active gas tariff refreshed from the Octopus account.', 'ok');
+      await saveSettings({ refreshUsage:false, rethrow:true });
+    } catch (error) {
+      addLog(`Gas tariff refresh failed: ${error.message}`, 'warn');
+    }
   }
   function selectGasMeter() {
     const value = $('gasMeterChoice').value;
@@ -676,7 +702,7 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
       button.disabled = false;
     }
   }
-  async function saveSettings() {
+  async function saveSettings({ refreshUsage = true, rethrow = false } = {}) {
     setStatus('saveStatus', '');
     try {
       if (!token || !project) throw new Error('Connect to your project before saving.');
@@ -739,9 +765,10 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
       $('providerStatus').textContent = providerSummary(project.providers);
       setStatus('saveStatus', 'Settings saved. Credentials are stored encrypted on the server.', 'ok');
       addLog('Project settings saved.', 'ok');
-      await fetchUsage({ forceRefresh:true });
+      if (refreshUsage) await fetchUsage({ forceRefresh:true });
     } catch (error) {
       setStatus('saveStatus', error.message, 'error');
+      if (rethrow) throw error;
     }
   }
   function emptyDay(date) {
@@ -749,9 +776,32 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
       zappiKwh:0, standardCost:0, offPeakCost:0, importCost:0, batterySavings:0, estimated:false };
   }
   function aggregate(payload, settings, startDate, endDate) {
-    const energy = payload.data?.energy || {};
+    const energy = { ...(payload.data?.energy || {}) };
     const ev = payload.data?.ev || {};
     const battery = payload.data?.battery || {};
+    const homeMini = energy.homeMini || {};
+    const mergeHomeMini = (restIntervals, liveIntervals) => {
+      const rows = new Map((restIntervals || []).map((row) => [halfHourKey(row.start), row]));
+      for (const row of liveIntervals || []) {
+        if (!Number.isFinite(Date.parse(row.start)) || ukParts(row.start).date !== ukDate()) continue;
+        rows.set(halfHourKey(row.start), row);
+      }
+      return [...rows.values()].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+    };
+    if (homeMini.electricity?.intervals?.length) {
+      energy.restError = energy.error || null;
+      energy.intervals = mergeHomeMini(energy.intervals, homeMini.electricity.intervals);
+      energy.error = null;
+    }
+    if (energy.gas && homeMini.gas) {
+      const hasLiveGas = homeMini.gas.intervals?.length > 0;
+      energy.gas = {
+        ...energy.gas,
+        intervals: mergeHomeMini(energy.gas.intervals, homeMini.gas.intervals),
+        ...(hasLiveGas ? { restError:energy.gas.error || null, error:null } : {}),
+        homeMiniError: homeMini.gas.error || null
+      };
+    }
     const rates = energy.rates || {};
     const days = new Map();
     for (let date = startDate; date <= endDate; date = shiftDate(date, 1)) days.set(date, emptyDay(date));
@@ -883,6 +933,8 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
     if (energy.ratesError) errors.push(`Octopus electricity tariff: ${energy.ratesError}`);
     if (energy.gas?.error) errors.push(`Octopus gas: ${energy.gas.error}`);
     if (energy.gas?.ratesError) errors.push(`Octopus gas tariff: ${energy.gas.ratesError}`);
+    if (homeMini.electricity?.error) errors.push(`Octopus Home Mini electricity: ${homeMini.electricity.error}`);
+    if (homeMini.gas?.error) errors.push(`Octopus Home Mini gas: ${homeMini.gas.error}`);
     return { daily:[...days.values()], energy, battery, ev, errors };
   }
   function buildProfile(energy, ev, settings, startDate, endDate) {
@@ -1009,8 +1061,10 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
     const energyState = $('octopusStatus');
     const energyHasRows = cachedResult?.energy?.intervals?.length > 0;
     energyState.dataset.state = cachedResult?.energy?.error ? 'error' : (energyHasRows ? 'ok' : 'warn');
+    const miniCount = cachedResult?.energy?.homeMini?.electricity?.intervals?.length || 0;
     energyState.textContent = cachedResult?.energy?.error ? 'Octopus · unavailable'
-      : (energyHasRows ? `Octopus · ${cachedResult.energy.intervals.length} intervals` : 'Octopus · awaiting data');
+      : (miniCount ? `Octopus Home Mini · ${miniCount} intervals`
+        : (energyHasRows ? `Octopus · ${cachedResult.energy.intervals.length} intervals` : 'Octopus · awaiting data'));
     const zappiRows = cachedResult?.ev?.intervals?.length || 0;
     $('zappiStatus').dataset.state = cachedResult?.ev?.error ? 'error' : (zappiRows ? 'ok' : 'warn');
     $('zappiStatus').textContent = cachedResult?.ev?.error ? 'Zappi · unavailable'
@@ -1051,11 +1105,13 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
     if (!intervals.length) {
       flowValue.textContent = 'No readings';
       $('gasValue').textContent = 'No readings yet';
-      $('gasMeta').textContent = 'Octopus gas data is delayed; try Yesterday or refresh later.';
+      $('gasMeta').textContent = gas.homeMiniError || 'Octopus gas data is delayed; try Yesterday or refresh later.';
       return;
     }
     const totalKwh = intervals.reduce((sum, row) => sum + Math.max(0, num(row.kwh)), 0);
-    const totalRaw = intervals.reduce((sum, row) => sum + Math.max(0, num(row.rawConsumption)), 0);
+    const rawRows = intervals.filter((row) => Number.isFinite(Number(row.rawConsumption)));
+    const totalRaw = rawRows.reduce((sum, row) => sum + Math.max(0, num(row.rawConsumption)), 0);
+    const miniRows = intervals.filter((row) => row.source === 'home-mini');
     const unitRates = gas.rates?.unit || [];
     const standingRates = gas.rates?.standing || [];
     let unitCost = 0;
@@ -1086,7 +1142,10 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
       ? fmtMoney(unitCost + standingCost)
       : (gas.meter?.tariffCode ? 'Tariff data incomplete' : 'Tariff not set');
     $('gasStandingCost').textContent = standingRatesComplete ? fmtMoney(standingCost) : '—';
-    const rawNote = gas.unit === 'm3' ? `${fmt(totalRaw)} m³ meter volume · converted to kWh` : 'Meter readings already in kWh';
+    const rawNote = miniRows.length
+      ? [rawRows.length ? `${fmt(totalRaw)} m³ REST volume converted to kWh` : '', `${miniRows.length} Home Mini interval(s) in kWh`]
+        .filter(Boolean).join('; ')
+      : gas.unit === 'm3' ? `${fmt(totalRaw)} m³ meter volume · converted to kWh` : 'Meter readings already in kWh';
     const tariffNote = unitRatesComplete
       ? `${days.size} day(s); unit rate and standing charge applied.`
       : 'Unit-rate or standing-charge coverage is incomplete.';

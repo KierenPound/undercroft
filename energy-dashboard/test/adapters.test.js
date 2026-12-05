@@ -9,6 +9,7 @@ import {
   fetchGasConsumption,
   fetchRates,
   fetchGasRates,
+  fetchHomeMiniTelemetry,
   octopusAdapter
 } from '../src/adapters/octopus.js';
 import { hanchuAdapter } from '../src/adapters/hanchu.js';
@@ -230,6 +231,153 @@ test('a gas endpoint failure does not discard electricity readings', async () =>
 
   assert.equal(result.intervals[0].kwh, 0.25);
   assert.match(result.gas.error, /HTTP 404/);
+});
+
+test('Home Mini telemetry authenticates, matches both meters, and normalises Wh to kWh', async () => {
+  const requests = [];
+  const readAt = new Date(Math.floor(Date.now() / (30 * 60 * 1000)) * (30 * 60 * 1000)).toISOString();
+  globalThis.fetch = async (url, options) => {
+    const body = JSON.parse(options.body);
+    requests.push({ url: String(url), body, headers: options.headers });
+    if (body.query.includes('obtainKrakenToken')) {
+      return json({ data: { obtainKrakenToken: { token: 'short-lived-jwt' } } });
+    }
+    if (body.query.includes('HomeMiniDevices')) {
+      return json({ data: { account: {
+        electricityAgreements: [{
+          meterPoint: { mpan: '123', meters: [{
+            serialNumber: 'ELEC1', smartDevices: [{ deviceId: '00-11-22-33-44-55-66-77' }]
+          }] }
+        }],
+        gasAgreements: [{
+          meterPoint: { mprn: '456', meters: [{
+            serialNumber: 'GAS1', smartDevices: [{ deviceId: 'AA-BB-CC-DD-EE-FF-00-11' }]
+          }] }
+        }]
+      } } });
+    }
+    return json({ data: {
+      electricity: [{ readAt, consumptionDelta: 1250 }],
+      gas: [{ readAt, consumptionDelta: 450 }]
+    } });
+  };
+
+  const result = await fetchHomeMiniTelemetry({
+    apiKey: 'sk_test',
+    accountNumber: 'A-TEST123',
+    mpan: '123',
+    serial: 'ELEC1',
+    gasMprn: '456',
+    gasSerial: 'GAS1',
+    fromIso: new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString(),
+    toIso: new Date(Date.now() + 60 * 60 * 1000).toISOString()
+  });
+
+  assert.equal(requests.length, 3);
+  assert.equal(requests[0].headers.Authorization, undefined);
+  assert.equal(requests[1].headers.Authorization, 'JWT short-lived-jwt');
+  assert.equal(requests[2].headers.Authorization, 'JWT short-lived-jwt');
+  assert.equal(requests[2].body.variables.end <= new Date().toISOString(), true);
+  assert.equal(result.electricity.intervals[0].kwh, 1.25);
+  assert.equal(result.gas.intervals[0].kwh, 0.45);
+  assert.equal(result.gas.intervals[0].source, 'home-mini');
+  assert.equal(result.gas.intervals[0].rawConsumption, undefined);
+  assert.equal(Date.parse(result.electricity.intervals[0].end) - Date.parse(result.electricity.intervals[0].start), 30 * 60 * 1000);
+});
+
+test('Home Mini partial GraphQL errors keep successful feeds and report the failed feed', async () => {
+  const readAt = new Date(Date.now() - 60_000).toISOString();
+  let call = 0;
+  globalThis.fetch = async () => {
+    call += 1;
+    if (call === 1) return json({ data: { obtainKrakenToken: { token: 'jwt' } } });
+    if (call === 2) return json({ data: { account: {
+      electricityAgreements: [{
+        meterPoint: { mpan: '123', meters: [{
+          serialNumber: 'ELEC1', smartDevices: [{ deviceId: '00-11-22-33-44-55-66-77' }]
+        }] }
+      }],
+      gasAgreements: []
+    } } });
+    return json({
+      data: { electricity: [{ readAt, consumptionDelta: 750 }] },
+      errors: [{ path: ['electricity'], message: 'Telemetry is delayed.' }]
+    });
+  };
+
+  const result = await fetchHomeMiniTelemetry({
+    apiKey: 'sk', accountNumber: 'A-TEST123', mpan: '123', serial: 'ELEC1',
+    fromIso: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+    toIso: new Date(Date.now() + 60 * 60 * 1000).toISOString()
+  });
+
+  assert.equal(result.electricity.intervals[0].kwh, 0.75);
+  assert.equal(result.electricity.error, 'Telemetry is delayed.');
+  assert.equal(result.gas.error, undefined);
+});
+
+test('Home Mini reports a configured meter without a paired device without fabricating readings', async () => {
+  let call = 0;
+  globalThis.fetch = async () => {
+    call += 1;
+    if (call === 1) return json({ data: { obtainKrakenToken: { token: 'jwt' } } });
+    return json({ data: { account: {
+      electricityAgreements: [{
+        meterPoint: { mpan: '123', meters: [{ serialNumber: 'ELEC1', smartDevices: [] }] }
+      }],
+      gasAgreements: []
+    } } });
+  };
+
+  const result = await fetchHomeMiniTelemetry({
+    apiKey: 'sk', accountNumber: 'A-TEST123', mpan: '123', serial: 'ELEC1',
+    fromIso: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+    toIso: new Date().toISOString()
+  });
+
+  assert.equal(call, 2);
+  assert.equal(result.electricity.live, false);
+  assert.deepEqual(result.electricity.intervals, []);
+  assert.match(result.electricity.error, /No paired Home Mini device/);
+  assert.equal(result.gas.error, undefined);
+});
+
+test('Octopus adapter requests Home Mini only when the usage route supplies a Today window', async () => {
+  const requests = [];
+  const readAt = new Date(Date.now() - 60_000).toISOString();
+  globalThis.fetch = async (url, options = {}) => {
+    const requestedUrl = String(url);
+    requests.push(requestedUrl);
+    if (requestedUrl.includes('/graphql/')) {
+      const body = JSON.parse(options.body);
+      if (body.query.includes('obtainKrakenToken')) {
+        return json({ data: { obtainKrakenToken: { token: 'jwt' } } });
+      }
+      if (body.query.includes('HomeMiniDevices')) {
+        return json({ data: { account: { electricityAgreements: [{
+          meterPoint: { mpan: '123', meters: [{
+            serialNumber: 'ELEC1', smartDevices: [{ deviceId: '00-11-22-33-44-55-66-77' }]
+          }] }
+        }], gasAgreements: [] } } });
+      }
+      return json({ data: { electricity: [{ readAt, consumptionDelta: 500 }] } });
+    }
+    return json({ results: [], next: null });
+  };
+
+  const result = await octopusAdapter.fetch({
+    apiKey: 'sk',
+    accountNumber: 'A-TEST123',
+    mpan: '123',
+    serial: 'ELEC1'
+  }, {
+    fromIso: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+    toIso: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    homeMiniFromIso: new Date(Date.now() - 60 * 60 * 1000).toISOString()
+  });
+
+  assert.equal(result.homeMini.electricity.intervals[0].kwh, 0.5);
+  assert.equal(requests.filter((url) => url.includes('/graphql/')).length, 3);
 });
 
 test('octopus adapter demands an API key before calling out', async () => {
