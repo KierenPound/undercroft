@@ -20,6 +20,43 @@ function defaultFrom() {
   return d.toISOString();
 }
 
+function ukDate(date) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/London',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(date);
+  const get = (type) => parts.find((part) => part.type === type)?.value;
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
+function ukMidnightIso(dateString) {
+  const [year, month, day] = dateString.split('-').map(Number);
+  const target = Date.UTC(year, month - 1, day);
+  let instant = target;
+  const formatter = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/London',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23'
+  });
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const parts = Object.fromEntries(formatter.formatToParts(new Date(instant))
+      .filter((part) => part.type !== 'literal')
+      .map((part) => [part.type, Number(part.value)]));
+    const represented = Date.UTC(
+      parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second
+    );
+    instant += target - represented;
+  }
+  return new Date(instant).toISOString();
+}
+
 /**
  * @param {EventContext} context
  * @returns {Promise<Response>}
@@ -33,6 +70,16 @@ export async function onRequestGet(context) {
     const url = new URL(request.url);
     const fromIso = url.searchParams.get('from') || defaultFrom();
     const toIso = url.searchParams.get('to') || new Date().toISOString();
+    const today = ukDate(new Date());
+    const tomorrowDate = new Date(`${today}T00:00:00Z`);
+    tomorrowDate.setUTCDate(tomorrowDate.getUTCDate() + 1);
+    const todayStartMs = Date.parse(ukMidnightIso(today));
+    const tomorrowStartMs = Date.parse(ukMidnightIso(ukDate(tomorrowDate)));
+    const requestedStartMs = Date.parse(fromIso);
+    const requestedEndMs = Date.parse(toIso);
+    const homeMiniFromIso = requestedStartMs < tomorrowStartMs && requestedEndMs > todayStartMs
+      ? new Date(Math.max(todayStartMs, requestedStartMs)).toISOString()
+      : null;
 
     const providers = project.providers ?? {};
     /** @type {Record<string, object>} */
@@ -45,7 +92,11 @@ export async function onRequestGet(context) {
         const adapter = getAdapter(entry.adapter);
         const creds = entry.creds ? await decryptJson(env.CREDS_KEY, entry.creds) : {};
         const config = entry.config && typeof entry.config === 'object' ? entry.config : {};
-        data[kind] = await adapter.fetch({ ...config, ...creds }, { fromIso, toIso });
+        data[kind] = await adapter.fetch({ ...config, ...creds }, {
+          fromIso,
+          toIso,
+          ...(entry.adapter === 'octopus' && homeMiniFromIso ? { homeMiniFromIso } : {})
+        });
       } catch (err) {
         data[kind] = { source: entry.adapter, error: err.message };
       }
