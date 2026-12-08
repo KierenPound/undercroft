@@ -451,8 +451,8 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
         <summary><span class="panel-title">Custom date range</span></summary>
         <div class="panel-body">
           <div class="date-grid">
-            <label class="field"><span class="label">Start date</span><input id="startDate" type="date"></label>
-            <label class="field"><span class="label">End date</span><input id="endDate" type="date"></label>
+            <label class="field"><span class="label">Start date</span><input id="startDate" type="date" autocomplete="off"></label>
+            <label class="field"><span class="label">End date</span><input id="endDate" type="date" autocomplete="off"></label>
           </div>
           <div class="actions"><button class="btn btn-primary" id="fetchBtn" type="button" disabled>Load range</button></div>
         </div>
@@ -1414,14 +1414,20 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
         ? 'Recent Octopus import is incomplete; Zappi and Hanchu readings are used where available. Estimates are labelled.'
         : 'Readings are from connected providers. Inferred battery charging is an estimate; unavailable sources are not replaced with sample values.');
   }
+  function periodRange(period) {
+    const today = ukDate();
+    if (period === 'today') return { from: today, to: today };
+    if (period === 'yesterday') { const day = shiftDate(today, -1); return { from: day, to: day }; }
+    if (period === 'week') return { from: shiftDate(today, -6), to: today };
+    return null;
+  }
   function applyPeriod(period, load = true) {
     selectedPeriod = period;
-    const today = ukDate();
-    const from = period === 'yesterday' ? shiftDate(today, -1)
-      : period === 'week' ? shiftDate(today, -6) : today;
-    const to = period === 'yesterday' ? from : today;
-    $('startDate').value = from;
-    $('endDate').value = to;
+    const range = periodRange(period);
+    if (range) {
+      $('startDate').value = range.from;
+      $('endDate').value = range.to;
+    }
     for (const button of document.querySelectorAll('.period-tab')) {
       button.setAttribute('aria-pressed', String(button.dataset.period === period));
     }
@@ -1489,6 +1495,15 @@ input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,124,106,.
     $('refreshBtn').classList.add('is-loading');
     try {
       if (!project) throw new Error('Connect to your project first.');
+      // Preset tabs are authoritative: recompute the range so a browser-restored
+      // date value can never make "Today" fetch a multi-day window.
+      if (selectedPeriod !== 'custom') {
+        const range = periodRange(selectedPeriod);
+        if (range) {
+          $('startDate').value = range.from;
+          $('endDate').value = range.to;
+        }
+      }
       const from = $('startDate').value;
       const to = $('endDate').value;
       if (!from || !to || from > to) throw new Error('Choose a valid start and end date.');
