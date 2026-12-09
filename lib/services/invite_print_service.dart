@@ -8,6 +8,14 @@ const PdfColor _sagePale = PdfColor(0.945, 0.957, 0.949);
 const PdfColor _ink = PdfColor(0.13, 0.13, 0.14);
 const PdfColor _muted = PdfColor(0.42, 0.42, 0.45);
 
+/// Where to get the app. The single source of truth for every invite surface -
+/// the print sheet, the email body and the share text all read these, so a
+/// listing change is made once here rather than edited into each message.
+const String kAppStoreUrl =
+    'https://apps.apple.com/gb/app/undercroft/id6830135667';
+const String kPlayStoreUrl =
+    'https://play.google.com/store/apps/details?id=com.kierenpound.undercroft';
+
 const List<String> _months = [
   'January',
   'February',
@@ -145,7 +153,17 @@ Future<void> printInviteSheet({
           _step('2', 'Create an account with your own email address.'),
           _step(
               '3', 'Choose "I have an invite code" and enter the code above.'),
-          pw.SizedBox(height: 22),
+          pw.SizedBox(height: 20),
+          _heading('Get the app'),
+          pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              _qrTile('App Store', kAppStoreUrl),
+              pw.SizedBox(width: 28),
+              _qrTile('Google Play', kPlayStoreUrl),
+            ],
+          ),
+          pw.SizedBox(height: 20),
           _notice(),
           pw.Spacer(),
           pw.Text(
@@ -197,6 +215,42 @@ pw.Widget _step(String number, String text) => pw.Padding(
             child: pw.Text(number, style: _body),
           ),
           pw.Expanded(child: pw.Text(text, style: _body)),
+        ],
+      ),
+    );
+
+/// A store QR with its name and the raw link underneath, so the sheet works
+/// whether the reader scans it or types the address by hand.
+pw.Widget _qrTile(String storeName, String url) => pw.SizedBox(
+      width: 190,
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.BarcodeWidget(
+            barcode: pw.Barcode.qrCode(),
+            data: url,
+            width: 78,
+            height: 78,
+            color: _ink,
+          ),
+          pw.SizedBox(height: 6),
+          pw.Text(
+            storeName,
+            style: pw.TextStyle(
+              font: pw.Font.helveticaBold(),
+              fontSize: 9.5,
+              color: _ink,
+            ),
+          ),
+          pw.SizedBox(height: 1),
+          pw.Text(
+            url,
+            style: pw.TextStyle(
+              font: pw.Font.helvetica(),
+              fontSize: 6.5,
+              color: _muted,
+            ),
+          ),
         ],
       ),
     );

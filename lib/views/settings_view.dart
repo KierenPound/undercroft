@@ -1986,7 +1986,9 @@ String _inviteEmailBody({
 You have been designated as an $roleLabel in my Family Estate plan.
 
 To accept this invitation and connect to my estate records:
-1. Download the UnderCroft App from the App/Play Store.
+1. Download the UnderCroft app:
+   App Store: $kAppStoreUrl
+   Google Play: $kPlayStoreUrl
 2. Create an account with your own email address and password.
 3. Choose "I have an invite code" and enter this code: $pinCode
 
@@ -2001,7 +2003,9 @@ String _inviteShareText({
   return '''You have been designated as an $roleLabel in my Family Estate plan.
 
 To accept this invitation and connect to my estate records:
-1. Download the UnderCroft app.
+1. Download the UnderCroft app:
+   App Store: $kAppStoreUrl
+   Google Play: $kPlayStoreUrl
 2. Create an account with your own email address and password.
 3. Choose "I have an invite code" and enter this code: $pinCode''';
 }
