@@ -55,12 +55,18 @@ select{padding:6px 9px;border:1px solid var(--border);border-radius:8px;backgrou
 .card{position:relative;background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:var(--shadow);display:flex;flex-direction:column}
 .card.selected{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
 .pick{position:absolute;top:8px;left:8px;z-index:2;width:22px;height:22px;margin:0;cursor:pointer;accent-color:var(--accent-2)}
-.thumb{width:100%;aspect-ratio:1/1;object-fit:cover;background:var(--panel-2);cursor:zoom-in;display:block}
+.thumb{width:100%;aspect-ratio:1/1;object-fit:cover;background:var(--panel-2);cursor:zoom-in;display:block;transition:transform .18s ease}
 .thumb.broken{object-fit:contain;padding:10px}
 .meta{padding:8px 10px 4px;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ops{display:flex;gap:6px;padding:6px 10px 10px}
 .ops .btn{flex:1;font-size:12px;padding:6px 6px}
 .ops .danger{color:var(--danger)}
+.tools{position:absolute;top:6px;right:6px;display:flex;gap:4px;z-index:2}
+.iconbtn{width:26px;height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--border);background:rgba(255,255,255,.92);border-radius:7px;cursor:pointer;color:var(--text)}
+.iconbtn:hover{border-color:var(--accent);color:var(--accent-2)}
+.iconbtn:disabled{opacity:.45;cursor:default}
+.iconbtn svg{width:15px;height:15px;display:block}
+.iconbtn.dirty{border-color:var(--accent);color:var(--accent-2);background:#e7efe9}
 .empty{padding:40px 20px;color:var(--muted);text-align:center}
 .lightbox{position:fixed;inset:0;background:rgba(20,26,24,.86);display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;z-index:40;padding:24px}
 .lightbox.show{display:flex}
@@ -86,6 +92,7 @@ select{padding:6px 9px;border:1px solid var(--border);border-radius:8px;backgrou
       <div class="toolbar">
         <span class="path" id="panePath">Select a folder</span>
         <span class="count" id="paneCount"></span>
+        <button class="btn danger" id="binFolder" hidden>Bin folder</button>
         <span class="spacer"></span>
         <label>Photos per page
           <select id="pageSize">
@@ -272,6 +279,12 @@ function renderPane(data) {
   document.getElementById('panePath').textContent = data.label;
   document.getElementById('paneCount').textContent =
     `${data.total} photo${data.total === 1 ? '' : 's'}` + (data.folders.length ? ` · ${data.folders.length} subfolder(s)` : '');
+  const binFolder = document.getElementById('binFolder');
+  binFolder.hidden = !data.canBinFolder;
+  binFolder.title = data.canBinFolder
+    ? `Move "${data.label}" and all its contents to the KierenSSD Trash`
+    : '';
+  loadFolders(data.kind);
 
   const chips = document.getElementById('folderChips');
   data.folders.forEach((folder) => {
@@ -317,10 +330,10 @@ function updateBulkBar() {
   all.indeterminate = picked > 0 && picked < cards.length;
 }
 
-async function loadFolders() {
+async function loadFolders(kind) {
   const select = document.getElementById('bulkFolder');
   try {
-    const data = await api('/api/folders');
+    const data = await api(`/api/folders?kind=${encodeURIComponent(kind)}`);
     select.innerHTML = '';
     const placeholder = document.createElement('option');
     placeholder.value = '';
@@ -328,7 +341,7 @@ async function loadFolders() {
     select.append(placeholder);
     data.folders.forEach((folder) => {
       const option = document.createElement('option');
-      option.value = folder.node.slice(2);
+      option.value = folder.node;
       option.textContent = folder.name;
       select.append(option);
     });
@@ -390,7 +403,52 @@ function makeCard(photo, data) {
   misc.addEventListener('click', () => moveNodes([photo.node], 'misc', card));
   ops.append(del, misc);
 
-  card.append(pick, img, meta, ops);
+  let angle = 0;
+  const tools = document.createElement('div');
+  tools.className = 'tools';
+
+  const save = document.createElement('button');
+  save.type = 'button';
+  save.className = 'iconbtn';
+  save.title = 'Save rotation';
+  save.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>';
+  save.addEventListener('click', async (event) => {
+    event.stopPropagation();
+    if (angle === 0) { toast('Rotate the photo first.', true); return; }
+    save.disabled = true;
+    try {
+      const result = await api('/api/rotate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ node: photo.node, degrees: angle }),
+      });
+      angle = 0;
+      img.style.transform = '';
+      img.src = `/api/thumb?node=${encodeURIComponent(photo.node)}&v=${encodeURIComponent(result.modified)}&r=${Date.now()}`;
+      save.classList.remove('dirty');
+      toast('1 image saved.');
+    } catch (error) {
+      toast(error.message, true);
+    } finally {
+      save.disabled = false;
+    }
+  });
+
+  const rotate = document.createElement('button');
+  rotate.type = 'button';
+  rotate.className = 'iconbtn';
+  rotate.title = 'Rotate 90° clockwise';
+  rotate.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>';
+  rotate.addEventListener('click', (event) => {
+    event.stopPropagation();
+    angle = (angle + 90) % 360;
+    img.style.transform = `rotate(${angle}deg)`;
+    save.classList.toggle('dirty', angle !== 0);
+  });
+
+  tools.append(rotate, save);
+
+  card.append(pick, img, tools, meta, ops);
   return card;
 }
 
@@ -426,6 +484,29 @@ async function moveNodes(nodes, target, card, folderId) {
     toast(error.message, true);
   } finally {
     updateBulkBar();
+  }
+}
+
+async function binSelectedFolder() {
+  if (!state.data?.canBinFolder || !state.node) return;
+  const name = state.data.label;
+  const confirmed = window.confirm(
+    `Move "${name}" and all its contents to the KierenSSD Trash? You can restore it from Trash.`
+  );
+  if (!confirmed) return;
+
+  const button = document.getElementById('binFolder');
+  button.disabled = true;
+  try {
+    await api('/api/bin-folder', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ node: state.node }),
+    });
+    location.reload();
+  } catch (error) {
+    toast(error.message, true);
+    button.disabled = false;
   }
 }
 
@@ -468,7 +549,6 @@ async function refreshStatus() {
 function init() {
   refreshStatus();
   api('/api/tree').then((data) => buildTree(data.roots)).catch((error) => toast(error.message, true));
-  loadFolders();
 
   document.getElementById('pageSize').addEventListener('change', (event) => {
     state.size = Number(event.target.value);
@@ -493,9 +573,10 @@ function init() {
   document.getElementById('bulkMisc').addEventListener('click', () => moveSelected('misc'));
   document.getElementById('bulkFolderGo').addEventListener('click', () => {
     const folderId = document.getElementById('bulkFolder').value;
-    if (!folderId) { toast('Pick a folder in the To Folder list first.', true); return; }
+    if (!folderId) { toast('Pick a destination folder first.', true); return; }
     moveSelected('folder', folderId);
   });
+  document.getElementById('binFolder').addEventListener('click', binSelectedFolder);
   document.getElementById('lbDelete').addEventListener('click', () => moveNodes([state.lbNode], 'delete', null));
   document.getElementById('lbMisc').addEventListener('click', () => moveNodes([state.lbNode], 'misc', null));
   document.getElementById('lbClose').addEventListener('click', closeLightbox);

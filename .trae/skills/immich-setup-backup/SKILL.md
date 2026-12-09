@@ -110,8 +110,9 @@ The script:
   beyond ~25 GB move only `photos.tar.gz` to the external drive.
 - Skips gracefully if Immich isn't running or the SSD isn't mounted.
 
-Schedule it daily at 02:00 via launchd (not cron — launchd catches up after
-sleep):
+Schedule it daily at 13:00 via launchd (not cron — launchd catches up after
+sleep). Avoid an overnight-only slot: if the Mac is shut down (not merely
+asleep) at that hour, launchd silently skips the run.
 
 ```bash
 cp assets/com.undercroft.immich-backup.plist ~/Library/LaunchAgents/

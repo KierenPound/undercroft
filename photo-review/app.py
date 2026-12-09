@@ -4,11 +4,10 @@
 Merges two sources into one directory tree:
 
   * Google Drive -> PhotoScans (including BrenReview)
-  * Local SSD    -> KierenReview (albums after "hawaii 2013" in Brenda Pictures)
+  * Local SSD    -> KierenReview (albums in Brenda Pictures)
 
-Pick a folder on the left; its photos appear on the right. Photos can be ticked
-and moved in bulk to that source's own "To Delete" or "Miscellaneous" folder,
-or to a chosen subfolder of the configured "To Folder" picker (e.g. BrenReview).
+Pick a folder on the left; its photos appear on the right. Drive photos can be
+moved to Drive folders; local photos can be moved between albums or to SSD Trash.
 
 Dependency-free: Python standard library plus macOS `sips` for thumbnails.
 
@@ -20,6 +19,7 @@ import argparse
 import hashlib
 import json
 import mimetypes
+import os
 import re
 import shutil
 import subprocess
@@ -254,6 +254,35 @@ class Drive:
             raise RuntimeError("Drive upload checksum did not match the local photo.")
         return verified
 
+    def update_media(self, file_id: str, data: bytes, content_type: str) -> dict:
+        """Replace a file's bytes in place, keeping it in its folder."""
+        url = (f"https://www.googleapis.com/upload/drive/v3/files/{file_id}?"
+               + urllib.parse.urlencode({"uploadType": "media", "fields": DRIVE_FIELDS,
+                                         "supportsAllDrives": "true"}))
+        headers = {
+            "Authorization": f"Bearer {self.access_token}",
+            "Content-Type": content_type,
+            "User-Agent": "photo-review",
+        }
+
+        def attempt() -> bytes:
+            request = urllib.request.Request(url, data=data, headers=headers, method="PATCH")
+            with urllib.request.urlopen(request, timeout=300) as response:
+                return response.read()
+
+        if not self._valid():
+            self._refresh()
+            headers["Authorization"] = f"Bearer {self.access_token}"
+        try:
+            response = attempt()
+        except urllib.error.HTTPError as error:
+            if error.code != 401:
+                raise
+            self._refresh()
+            headers["Authorization"] = f"Bearer {self.access_token}"
+            response = attempt()
+        return json.loads(response)
+
     def move(self, file_id: str, add_parent: str, remove_parent: str) -> dict:
         return self._send(f"{DRIVE_API}/files/{file_id}",
                           {"addParents": add_parent, "removeParents": remove_parent,
@@ -405,12 +434,29 @@ def target_folders() -> list[dict]:
     return folders
 
 
-def folder_target_folders() -> list[dict]:
+def drive_folder_target_folders() -> list[dict]:
     """Subfolders of the configured 'To Folder' picker (e.g. Drive / BrenReview)."""
     folder_id = CFG.get("folder_target", {}).get("folder_id")
     if not folder_id:
         return []
     return drive_children(folder_id, want_photos=False)[0]
+
+
+def local_folder_target_folders() -> list[dict]:
+    """Top-level KierenReview albums, used as local photo destinations."""
+    albums_dir = CFG["local"]["albums_dir"]
+    return [
+        {"node": f"l:{albums_dir}/{album.name}", "name": album.name}
+        for album in review_albums()
+    ]
+
+
+def can_bin_local_folder(node: str) -> bool:
+    if not node.startswith("l:"):
+        return False
+    folder = local_path(node[2:])
+    albums_root = local_path(CFG["local"]["albums_dir"])
+    return folder.is_dir() and folder != albums_root and albums_root in folder.parents
 
 
 def node_children(node: str) -> list[dict]:
@@ -453,16 +499,20 @@ def node_folder(node: str) -> tuple[str, str, list[dict], list[dict]]:
 # --------------------------------------------------------------------------- #
 # Moving photos
 # --------------------------------------------------------------------------- #
-def resolve_destination(target: str, folder_id: str | None) -> str:
+def resolve_destination(target: str, folder_node: str | None) -> str:
     """Return the Drive folder id for a move target.
 
     "delete"/"misc" resolve to the like-named folder under the Drive root;
-    "folder" uses an explicit folder id chosen from the To Folder dropdown.
+    "folder" uses a Drive folder chosen from the To Folder dropdown.
     """
     if target == "folder":
-        if not folder_id:
+        if not folder_node or not folder_node.startswith("d:"):
             raise NotFound("No destination folder selected.")
-        allowed = {item["node"].split(":", 1)[1] for item in folder_target_folders()}
+        folder_id = folder_node[2:]
+        allowed = {
+            item["node"].split(":", 1)[1]
+            for item in drive_folder_target_folders()
+        }
         if folder_id not in allowed:
             raise NotFound("Unknown destination folder.")
         return folder_id
@@ -484,6 +534,76 @@ def move_local_to_drive(node: str, destination_id: str) -> None:
         ) from error
 
 
+def local_trash_directory(source: Path) -> Path:
+    """Return this file's per-user macOS Trash on the same mounted volume."""
+    device = source.stat().st_dev
+    volume_root = source
+    while volume_root.parent != volume_root:
+        parent = volume_root.parent
+        if parent.stat().st_dev != device:
+            break
+        volume_root = parent
+    return volume_root / ".Trashes" / str(os.getuid())
+
+
+def move_local_to_trash(node: str) -> None:
+    source = local_path(node[2:])
+    if not source.is_file():
+        raise NotFound("File no longer exists.")
+
+    trash = local_trash_directory(source)
+    trash.mkdir(parents=True, exist_ok=True)
+    if trash.stat().st_dev != source.stat().st_dev:
+        raise RuntimeError("The volume Trash is not on the same disk.")
+
+    destination = trash / source.name
+    suffix = 1
+    while destination.exists():
+        destination = trash / f"{source.stem} ({suffix}){source.suffix}"
+        suffix += 1
+    source.rename(destination)
+
+
+def move_local_to_local(node: str, destination_node: str) -> None:
+    source = local_path(node[2:])
+    if not source.is_file():
+        raise NotFound("File no longer exists.")
+    if not destination_node.startswith("l:"):
+        raise NotFound("Unknown local destination.")
+
+    destination = local_path(destination_node[2:])
+    allowed = {album.resolve() for album in review_albums()}
+    if destination not in allowed:
+        raise NotFound("Unknown KierenReview folder.")
+    if source.parent.resolve() == destination:
+        raise NotFound("The photo is already in that folder.")
+
+    target = destination / source.name
+    suffix = 1
+    while target.exists():
+        target = destination / f"{source.stem} ({suffix}){source.suffix}"
+        suffix += 1
+    source.rename(target)
+
+
+def bin_local_folder(node: str) -> str:
+    if not can_bin_local_folder(node):
+        raise NotFound("Only folders inside KierenReview can be binned.")
+    source = local_path(node[2:])
+    trash = local_trash_directory(source)
+    trash.mkdir(parents=True, exist_ok=True)
+    if trash.stat().st_dev != source.stat().st_dev:
+        raise RuntimeError("The volume Trash is not on the same disk.")
+
+    destination = trash / source.name
+    suffix = 1
+    while destination.exists():
+        destination = trash / f"{source.name} ({suffix})"
+        suffix += 1
+    source.rename(destination)
+    return source.name
+
+
 def move_drive(node: str, destination_id: str) -> None:
     file_id = node[2:]
     meta = DRIVE.get_file(file_id)
@@ -493,14 +613,83 @@ def move_drive(node: str, destination_id: str) -> None:
     DRIVE.move(file_id, destination_id, parents)
 
 
-def move_photo(node: str, target: str, folder_id: str | None = None) -> None:
+def move_photo(node: str, target: str, folder_node: str | None = None) -> None:
     if not node.startswith(("l:", "d:")):
         raise NotFound("Unknown node.")
-    destination_id = resolve_destination(target, folder_id)
+    if node.startswith("l:") and target == "delete":
+        # Local KierenReview photos go to the SSD Trash without a Drive upload.
+        move_local_to_trash(node)
+        return
+    if target == "folder" and folder_node and folder_node.startswith("l:"):
+        if not node.startswith("l:"):
+            raise NotFound("Drive photos can only be moved to Drive folders.")
+        move_local_to_local(node, folder_node)
+        return
+    destination_id = resolve_destination(target, folder_node)
     if node.startswith("l:"):
         move_local_to_drive(node, destination_id)
     else:
         move_drive(node, destination_id)
+
+
+# --------------------------------------------------------------------------- #
+# Rotating photos (macOS `sips`; positive degrees rotate clockwise)
+# --------------------------------------------------------------------------- #
+def sips_rotate(source: Path, destination: Path, degrees: int) -> None:
+    try:
+        subprocess.run(
+            ["sips", "-r", str(degrees), str(source), "--out", str(destination)],
+            check=True, capture_output=True, timeout=180,
+        )
+    except (subprocess.SubprocessError, OSError) as error:
+        destination.unlink(missing_ok=True)
+        raise RuntimeError(f"Rotation failed: {error}") from error
+    if not destination.exists() or destination.stat().st_size == 0:
+        destination.unlink(missing_ok=True)
+        raise RuntimeError("Rotation produced no output.")
+
+
+def rotate_local(node: str, degrees: int) -> dict:
+    path = local_path(node[2:])
+    if not path.is_file():
+        raise NotFound("File no longer exists.")
+    temp = path.parent / f".rot.{path.name}"
+    try:
+        sips_rotate(path, temp, degrees)
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
+    return {"node": node, "modified": int(path.stat().st_mtime)}
+
+
+def rotate_drive(node: str, degrees: int) -> dict:
+    file_id = node[2:]
+    meta = DRIVE.get_file(file_id)
+    name = meta.get("name", "photo.jpg")
+    suffix = Path(name).suffix or ".jpg"
+    BLOB_DIR.mkdir(parents=True, exist_ok=True)
+    source = BLOB_DIR / f"rot-{file_id}{suffix}"
+    rotated = BLOB_DIR / f"rot-{file_id}.out{suffix}"
+    try:
+        DRIVE.download_to(file_id, source)
+        sips_rotate(source, rotated, degrees)
+        content_type = meta.get("mimeType") or mimetypes.guess_type(name)[0] or "image/jpeg"
+        updated = DRIVE.update_media(file_id, rotated.read_bytes(), content_type)
+    finally:
+        source.unlink(missing_ok=True)
+        rotated.unlink(missing_ok=True)
+    return {"node": node, "modified": updated.get("modifiedTime", "")}
+
+
+def rotate_photo(node: str, degrees: int) -> dict:
+    degrees %= 360
+    if degrees not in (90, 180, 270):
+        raise NotFound("Rotate by 90, 180 or 270 degrees.")
+    if node.startswith("l:"):
+        return rotate_local(node, degrees)
+    if node.startswith("d:"):
+        return rotate_drive(node, degrees)
+    raise NotFound("Unknown node.")
 
 
 # --------------------------------------------------------------------------- #
@@ -551,9 +740,18 @@ class Handler(BaseHTTPRequestHandler):
             if parsed.path == "/api/children":
                 return self.send_json({"folders": node_children(query["node"][0])})
             if parsed.path == "/api/folders":
+                kind = query.get("kind", ["drive"])[0]
+                if kind == "local":
+                    label = "KierenReview"
+                    folders = local_folder_target_folders()
+                elif kind == "drive":
+                    label = CFG.get("folder_target", {}).get("label", "BrenReview")
+                    folders = drive_folder_target_folders()
+                else:
+                    raise NotFound("Unknown folder source.")
                 return self.send_json({
-                    "label": CFG.get("folder_target", {}).get("label", "Folders"),
-                    "folders": folder_target_folders(),
+                    "label": label,
+                    "folders": folders,
                 })
             if parsed.path == "/api/folder":
                 return self.send_json(folder_payload(query))
@@ -578,14 +776,20 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if parsed.path == "/api/move":
                 moved, failed = [], []
-                folder_id = body.get("folder")
+                folder_node = body.get("folder")
                 for node in body.get("nodes", []):
                     try:
-                        move_photo(node, body.get("target"), folder_id)
+                        move_photo(node, body.get("target"), folder_node)
                         moved.append(node)
                     except Exception as error:  # noqa: BLE001
                         failed.append({"node": node, "error": str(error)})
                 return self.send_json({"moved": moved, "failed": failed})
+            if parsed.path == "/api/rotate":
+                result = rotate_photo(str(body.get("node") or ""), int(body.get("degrees") or 0))
+                return self.send_json(result)
+            if parsed.path == "/api/bin-folder":
+                name = bin_local_folder(str(body.get("node") or ""))
+                return self.send_json({"binned": name})
             raise NotFound("Not found.")
         except NotFound as error:
             self.send_json({"error": str(error)}, 404)
@@ -660,7 +864,9 @@ def folder_payload(query: dict) -> dict:
         "node": node, "label": label, "kind": kind,
         "folders": folders, "photos": photos,
         "total": total, "page": page, "size": size, "pages": pages,
-        "deleteLabel": CFG["targets"]["delete"], "miscLabel": CFG["targets"]["misc"],
+        "deleteLabel": "Bin" if kind == "local" else CFG["targets"]["delete"],
+        "miscLabel": CFG["targets"]["misc"],
+        "canBinFolder": can_bin_local_folder(node),
     }
 
 

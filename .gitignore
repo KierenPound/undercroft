@@ -81,3 +81,6 @@ photo-scanner/token.cleanup.json
 # Node tooling (energy-dashboard) — deps and Wrangler local state
 node_modules/
 .wrangler/
+
+# Scratch screenshots from Immich/photo investigations — not source
+/isle-of-wight-similar-photos-*.png

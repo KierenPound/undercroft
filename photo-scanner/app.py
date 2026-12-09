@@ -32,7 +32,7 @@ PORT = 8765
 app = Flask(__name__)
 JOBS: dict[str, dict] = {}
 LOCK = threading.Lock()
-SCOPES = ["https://www.googleapis.com/auth/drive.file"]
+
 
 
 # --------------------------------------------------------------------------- #
@@ -57,7 +57,9 @@ def drive_service():
         from google.auth.transport.requests import Request
         from googleapiclient.discovery import build
 
-        creds = Credentials.from_authorized_user_file(str(TOKEN_PATH), SCOPES)
+        # Load the scopes saved in the token itself. Passing a different scope
+        # set here makes Google reject the refresh with "invalid_scope".
+        creds = Credentials.from_authorized_user_file(str(TOKEN_PATH))
         if creds.expired and creds.refresh_token:
             creds.refresh(Request())
             TOKEN_PATH.write_text(creds.to_json())
