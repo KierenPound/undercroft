@@ -8,12 +8,14 @@ import '../models/ad_hoc_data.dart';
 import '../models/checklist_item.dart';
 import '../models/contact.dart';
 import '../models/funeral_arrangement.dart';
+import '../models/iht_plan.dart';
 import '../models/notify_account_details.dart';
 import '../models/prep_section.dart';
 import '../models/tradesperson.dart';
 import '../models/utility_detail.dart';
 import '../models/who_to_notify.dart';
 import 'estate_service.dart';
+import 'iht_calculator.dart';
 
 /// Sage, matching the invite sheet so printed material looks like one family.
 const PdfColor _sage = PdfColor(0.357, 0.486, 0.416);
@@ -69,6 +71,7 @@ Future<pw.Document> _buildDocument(String estateId) async {
         _titleBlock(data),
         ..._aboutYouBlock(data),
         ..._sectionBlocks(data),
+        ..._ihtBlock(data),
         ..._adHocBlock(data),
       ],
     ),
@@ -93,6 +96,11 @@ class _EstateData {
   final List<FuneralArrangement> funerals;
   final List<AdHocData> adHoc;
 
+  /// The estate's inheritance-tax plan, or null if it has never saved one.
+  /// Held raw so the printed figures are recomputed here rather than trusted
+  /// from whatever the app last displayed.
+  final IhtPlan? ihtPlan;
+
   const _EstateData({
     required this.estateName,
     required this.processRegion,
@@ -106,6 +114,7 @@ class _EstateData {
     required this.utilities,
     required this.funerals,
     required this.adHoc,
+    required this.ihtPlan,
   });
 }
 
@@ -197,6 +206,12 @@ Future<_EstateData> _fetchEstateData(String estateId) async {
       .eq('estate_id', estateId)
       .order('created_at', ascending: true);
 
+  final ihtRow = await client
+      .from('iht_scenarios')
+      .select('plan')
+      .eq('estate_id', estateId)
+      .maybeSingle();
+
   return _EstateData(
     estateName: (estateRow?['name'] as String?) ?? '',
     processRegion: EstateProcessRegion.fromDbValue(
@@ -212,6 +227,7 @@ Future<_EstateData> _fetchEstateData(String estateId) async {
     utilities: utilityRows.map((e) => UtilityDetail.fromJson(e)).toList(),
     funerals: funeralRows.map((e) => FuneralArrangement.fromJson(e)).toList(),
     adHoc: adHocRows.map((e) => AdHocData.fromJson(e)).toList(),
+    ihtPlan: ihtRow == null ? null : IhtPlan.fromJson(ihtRow['plan']),
   );
 }
 
@@ -347,6 +363,30 @@ pw.Widget _bullet(String text) => pw.Padding(
         children: [
           pw.Text('- ', style: _body),
           pw.Expanded(child: pw.Text(text, style: _body)),
+        ],
+      ),
+    );
+
+/// A label on the left and a money amount on the right, as the app's outcome
+/// panel lays them out. [deduction] marks a figure taken off, so it prints with
+/// a minus sign.
+pw.Widget _moneyRow(
+  String label,
+  double amount, {
+  bool deduction = false,
+  bool bold = false,
+}) =>
+    pw.Padding(
+      padding: const pw.EdgeInsets.only(left: 4, right: 4, bottom: 3),
+      child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Expanded(child: pw.Text(label, style: bold ? _bodyBold : _body)),
+          pw.SizedBox(width: 12),
+          pw.Text(
+            deduction ? '-${ihtGbp(amount)}' : ihtGbp(amount),
+            style: _bodyBold,
+          ),
         ],
       ),
     );
@@ -577,6 +617,65 @@ List<pw.Widget> _songsBlock(PrepSection section) {
     _subheading('Playlist'),
     for (final song in songs) _bullet(song),
   ];
+}
+
+/// The inheritance-tax projection, as the app's modeller works it out.
+///
+/// Nothing here is saved text: it is recomputed from the plan on the spot, so
+/// the printed sheet and the screen cannot disagree. An estate with no plan, or
+/// one with nothing entered, prints nothing rather than a page of zeroes.
+List<pw.Widget> _ihtBlock(_EstateData data) {
+  final plan = data.ihtPlan;
+  if (plan == null) return const [];
+
+  final hasAnything = plan.assetTotal > 0 ||
+      plan.pensionTotal > 0 ||
+      plan.liabilityTotal > 0 ||
+      plan.gifts.isNotEmpty;
+  if (!hasAnything) return const [];
+
+  final result = IhtCalculator.compute(plan);
+
+  final widgets = <pw.Widget>[
+    _heading('Inheritance Tax'),
+    _paragraph(
+      'A projection from the Inheritance Tax Modeller in the app, using the '
+      'April 2027 rules. It is an estimate rather than advice, and how a '
+      'pension is apportioned under s.567B is still provisional.',
+    ),
+    _subheading(result.hasSecondDeath
+        ? 'The estate at the second death'
+        : 'The estate at this death'),
+    _moneyRow('Gross estate', result.grossEstate),
+  ];
+
+  if (result.liabilities > 0) {
+    widgets.add(_moneyRow('Liabilities', result.liabilities, deduction: true));
+  }
+  widgets.add(_moneyRow('Estate for inheritance tax', result.estateForIht));
+  widgets.add(_moneyRow('Nil-rate band', result.nrbTotal, deduction: true));
+  if (result.firstDeathChargeable > 0) {
+    widgets.add(_moneyRow(
+      'First death\'s charges reduced the band transferred by',
+      result.firstDeathChargeable,
+    ));
+  }
+  if (result.rnrbTotal > 0) {
+    widgets.add(
+        _moneyRow('Residence nil-rate band', result.rnrbTotal, deduction: true));
+  }
+  widgets.add(_moneyRow('Taxable at this death', result.taxable));
+  widgets.add(_moneyRow(
+    'Inheritance tax @ ${plan.settings.ihtRate.round()}%',
+    result.iht,
+  ));
+  if (result.pensionIncomeTax > 0) {
+    widgets.add(
+        _moneyRow('Pension income tax', result.pensionIncomeTax));
+  }
+  widgets.add(_moneyRow('Total tax', result.totalTax, bold: true));
+
+  return widgets;
 }
 
 List<pw.Widget> _adHocBlock(_EstateData data) {
