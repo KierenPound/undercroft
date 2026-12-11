@@ -67,6 +67,12 @@ class HomeDashboardView extends ConsumerWidget {
       color: Color(0xFF5B6BB5),
       route: '/ad-hoc-data',
     ),
+    _SectionItem(
+      title: 'IHT Modeller',
+      icon: Icons.calculate_outlined,
+      color: Color(0xFF8A6A2F),
+      route: '/iht-planner',
+    ),
   ];
 
   @override

@@ -20,6 +20,7 @@ import 'views/ad_hoc_data_view.dart';
 import 'views/auth_view.dart';
 import 'views/biometric_lock_gate.dart';
 import 'views/home_dashboard_view.dart';
+import 'views/iht_planner_view.dart';
 import 'views/introduction_view.dart';
 import 'views/my_songs_view.dart';
 import 'views/onboarding_view.dart';
@@ -265,6 +266,10 @@ final _router = GoRouter(
     GoRoute(
       path: '/ad-hoc-data',
       builder: (context, state) => const AdHocDataView(),
+    ),
+    GoRoute(
+      path: '/iht-planner',
+      builder: (context, state) => const IhtPlannerView(),
     ),
     GoRoute(
       path: '/who-to-notify/:id',
