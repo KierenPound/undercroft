@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en-GB" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inheritance Tax &amp; Income Tax Planner · UnderCroft</title>
+<meta name="description" content="A free UK inheritance tax and pension income tax planner, on the April 2027 rules — nil-rate bands, seven-year taper relief and no account needed.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Inheritance Tax &amp; Income Tax Planner · UnderCroft">
+<meta property="og:description" content="A free UK inheritance tax and pension income tax planner, on the April 2027 rules — nil-rate bands, seven-year taper relief and no account needed.">
+<meta property="og:url" content="https://undercroftvault.com/iht-dashboard.html">
+<meta name="twitter:card" content="summary">
+<style>
+:root {
+  color-scheme: light;
+  --bg:#f2f0e8; --panel:#fffefa; --panel-soft:#f8f7f1; --text:#202a24; --muted:#70776e;
+  --border:#e0e2d8; --accent:#5b7c6a; --accent-dark:#385747; --sage-soft:#e8eee8;
+  --danger:#b4553f; --shadow:0 8px 24px rgba(52,68,55,.08); --radius:20px;
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+button, input, select { font:inherit; color:inherit; }
+.wrap { width:min(100%,960px); margin:auto; padding:14px 16px 48px; }
+
+.app-header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; flex-wrap:wrap; }
+.brand { color:var(--accent); font-size:12px; font-weight:750; letter-spacing:.12em; text-decoration:none; text-transform:uppercase; }
+.header-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+
+.btn { border:1px solid var(--border); border-radius:10px; background:var(--panel); cursor:pointer; padding:7px 12px; font-size:13px; }
+.btn:hover { border-color:var(--accent); }
+.btn-secondary { background:var(--panel-soft); }
+.add-btn { margin-top:10px; background:var(--sage-soft); border-color:#cbd9ce; color:var(--accent-dark); font-weight:650; }
+
+.chip { display:inline-flex; align-items:center; gap:6px; padding:5px 10px; border:1px solid var(--border); border-radius:999px; background:var(--panel); color:var(--muted); font-size:11px; font-weight:650; }
+.chip[data-state="saving"] { color:var(--accent-dark); background:var(--sage-soft); border-color:#cbd9ce; }
+
+.title-line h1 { margin:6px 0 2px; font-size:clamp(22px,4vw,30px); line-height:1.15; letter-spacing:-.025em; }
+.title-line p { margin:0 0 16px; color:var(--muted); font-size:12.5px; }
+
+/* Outcome */
+.results { background:var(--panel); border:1px solid var(--border); border-left:4px solid var(--accent); border-radius:14px; padding:16px; margin-bottom:16px; box-shadow:var(--shadow); }
+.results h2 { margin:0; font-size:16px; }
+.results-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.seg { display:inline-flex; border:1px solid var(--border); border-radius:10px; overflow:hidden; background:var(--panel-soft); }
+.seg-btn { border:0; background:transparent; cursor:pointer; padding:6px 12px; font-size:12px; color:var(--muted); }
+.seg-btn + .seg-btn { border-left:1px solid var(--border); }
+.seg-btn.active { background:var(--sage-soft); color:var(--accent-dark); font-weight:700; }
+.seg-btn:disabled { opacity:.45; cursor:default; }
+.results-scenario { margin:4px 0 0; color:var(--muted); font-size:12.5px; }
+.kpi-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:13px 0; }
+.kpi { background:var(--panel-soft); border:1px solid var(--border); border-radius:12px; padding:10px 12px; }
+.kpi span { display:block; font-size:11px; color:var(--muted); }
+.kpi strong { font-size:clamp(18px,3vw,22px); letter-spacing:-.02em; }
+.kpi.total { background:var(--sage-soft); border-color:#cbd9ce; }
+.breakdown { list-style:none; margin:6px 0 0; padding:0; }
+.breakdown li { display:flex; justify-content:space-between; gap:12px; padding:3px 0; font-size:13px; border-bottom:1px dashed var(--border); }
+.breakdown li:last-child { border-bottom:0; }
+.breakdown li span:first-child { color:var(--muted); }
+.breakdown li.neg span:last-child { color:var(--danger); }
+
+.panel { background:var(--panel); border:1px solid var(--border); border-radius:14px; margin-bottom:10px; box-shadow:var(--shadow); }
+.panel > summary { cursor:pointer; list-style:none; padding:13px 15px; display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; }
+.panel > summary::-webkit-details-marker { display:none; }
+.panel > summary:after { content:"▸"; margin-left:auto; color:var(--accent); }
+.panel[open] > summary:after { content:"▾"; }
+.panel-title { font-weight:700; font-size:14px; }
+.panel-sub { color:var(--muted); font-size:11.5px; }
+.panel-body { padding:4px 15px 15px; border-top:1px solid var(--border); }
+.sub-details { margin-top:12px; border-top:1px dashed var(--border); padding-top:8px; }
+.sub-details > summary { cursor:pointer; color:var(--accent-dark); font-size:12.5px; font-weight:650; list-style:none; }
+.sub-details > summary::-webkit-details-marker { display:none; }
+.sub-details > summary:after { content:" ▸"; color:var(--accent); }
+.sub-details[open] > summary:after { content:" ▾"; }
+.section-label { font-size:12px; font-weight:700; color:var(--accent-dark); margin:14px 0 0; }
+
+.rows { display:flex; flex-direction:column; gap:8px; margin-top:10px; }
+.row { display:flex; gap:8px; align-items:flex-start; flex-wrap:wrap; }
+.field { display:flex; flex-direction:column; gap:3px; flex:1 1 180px; min-width:0; }
+.field.narrow { flex:0 1 150px; }
+.field label, .field .label { font-size:11px; color:var(--muted); }
+.field input, .field select { padding:8px 10px; border:1px solid var(--border); border-radius:9px; background:var(--panel-soft); font-size:14px; width:100%; }
+.field input:focus, .field select:focus { outline:none; border-color:var(--accent); background:#fff; }
+.readonly { padding:8px 0; font-size:14px; color:var(--muted); }
+.money { position:relative; }
+.money input { padding-left:22px; }
+.money::before { content:"£"; position:absolute; left:9px; bottom:9px; color:var(--muted); font-size:14px; }
+.icon-remove { flex:none; align-self:flex-end; width:36px; height:36px; border:1px solid var(--border); border-radius:9px; background:var(--panel-soft); cursor:pointer; color:var(--danger); font-size:16px; line-height:1; }
+.icon-remove:hover { border-color:var(--danger); }
+.owner-block { border:1px dashed var(--border); border-radius:12px; padding:12px; margin-top:10px; }
+.owner-head { display:flex; align-items:baseline; gap:8px; margin-bottom:6px; }
+.owner-head h3 { margin:0; font-size:13px; }
+.check { display:flex; align-items:center; gap:8px; font-size:13px; margin-top:8px; }
+.check input { width:auto; }
+.empty { color:var(--muted); font-size:12px; font-style:italic; margin-top:8px; }
+.grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px 14px; margin-top:10px; }
+@media (max-width:640px){ .kpi-grid{grid-template-columns:1fr;} .grid2{grid-template-columns:1fr;} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="app-header">
+    <a class="brand" href="index.html">UnderCroft</a>
+    <div class="header-actions">
+      <span class="chip" id="saveChip" data-state="saved">Saved</span>
+      <button class="btn btn-secondary" id="importBtn" type="button">Import JSON</button>
+      <button class="btn btn-secondary" id="exportBtn" type="button">Export JSON</button>
+      <button class="btn btn-secondary" id="newBtn" type="button">New</button>
+      <input type="file" id="fileInput" accept="application/json,.json" hidden>
+    </div>
+  </header>
+
+  <div class="title-line">
+    <h1>Inheritance Tax &amp; Income Tax Planner</h1>
+    <p>Key facts about the estate, then the tax outcome. Rules basis: UK, deaths on or after 6 April 2027 — unused pension funds count towards the estate.</p>
+  </div>
+
+  <section class="results" id="results">
+    <div class="results-head">
+      <h2>Outcome</h2>
+      <div class="seg" id="deathToggle" role="group" aria-label="Which death to show">
+        <button type="button" class="seg-btn" data-action="view" data-view="first">First death</button>
+        <button type="button" class="seg-btn" data-action="view" data-view="second">Second death</button>
+      </div>
+    </div>
+    <p class="results-scenario" id="resScenario"></p>
+    <div class="kpi-grid">
+      <div class="kpi"><span>Inheritance tax</span><strong id="kpiIHT">£0</strong></div>
+      <div class="kpi"><span>Income tax on pension drawdown</span><strong id="kpiIT">£0</strong></div>
+      <div class="kpi total"><span>Total tax</span><strong id="kpiTotal">£0</strong></div>
+    </div>
+    <ul class="breakdown" id="resBreakdown"></ul>
+  </section>
+
+  <details class="panel" id="peoplePanel" open>
+    <summary><span class="panel-title">People</span><span class="panel-sub" id="sumOwners"></span></summary>
+    <div class="panel-body">
+      <div id="ownersList" class="rows"></div>
+      <button class="btn add-btn" type="button" id="addOwnerBtn" data-action="add" data-key="owners" hidden>+ Add owner</button>
+    </div>
+  </details>
+
+  <details class="panel" id="residencesPanel">
+    <summary><span class="panel-title">Residences</span><span class="panel-sub" id="sumResidences"></span></summary>
+    <div class="panel-body">
+      <div id="residencesList" class="rows"></div>
+      <button class="btn add-btn" type="button" data-action="add" data-key="residences">+ Add residence</button>
+    </div>
+  </details>
+
+  <details class="panel" id="pensionsPanel">
+    <summary><span class="panel-title">Pensions</span><span class="panel-sub" id="sumPensions"></span></summary>
+    <div class="panel-body" id="pensionsBody"></div>
+  </details>
+
+  <details class="panel" id="carsPanel">
+    <summary><span class="panel-title">Cars</span><span class="panel-sub" id="sumCars"></span></summary>
+    <div class="panel-body">
+      <div id="carsList" class="rows"></div>
+      <button class="btn add-btn" type="button" data-action="add" data-key="cars">+ Add car</button>
+    </div>
+  </details>
+
+  <details class="panel" id="savingsPanel">
+    <summary><span class="panel-title">Savings</span><span class="panel-sub" id="sumSavings"></span></summary>
+    <div class="panel-body">
+      <div id="savingsList" class="rows"></div>
+      <button class="btn add-btn" type="button" data-action="add" data-key="savings">+ Add savings pot</button>
+    </div>
+  </details>
+
+  <details class="panel" id="settingsPanel">
+    <summary><span class="panel-title">Settings</span><span class="panel-sub">Gifts, liabilities &amp; tax assumptions</span></summary>
+    <div class="panel-body">
+      <label class="check"><input type="checkbox" id="estateToSpouse" data-path="settings.estateToSpouse"> On a first death, everything passes to the surviving spouse (spouse exemption)</label>
+      <label class="check"><input type="checkbox" id="transferBands" data-path="settings.transferBands"> On a second death, the unused NRB &amp; RNRB transfer from the first spouse</label>
+
+      <p class="section-label">Gifts (potentially exempt transfers)</p>
+      <div id="giftsList" class="rows"></div>
+      <button class="btn add-btn" type="button" data-action="add" data-key="gifts">+ Add gift</button>
+
+      <p class="section-label">Liabilities</p>
+      <div id="liabilitiesList" class="rows"></div>
+      <button class="btn add-btn" type="button" data-action="add" data-key="liabilities">+ Add liability</button>
+
+      <details class="sub-details">
+        <summary>Model parameters (2027 rules)</summary>
+        <div class="grid2">
+          <div class="field"><label>Nil-rate band (£)</label><input type="number" step="1000" min="0" data-path="settings.nrb"></div>
+          <div class="field"><label>Residence nil-rate band (£)</label><input type="number" step="1000" min="0" data-path="settings.rnrb"></div>
+          <div class="field"><label>IHT rate (%)</label><input type="number" step="1" min="0" data-path="settings.ihtRate"></div>
+          <div class="field"><label>Pension income-tax threshold age</label><input type="number" step="1" min="0" data-path="settings.pensionIncomeTaxAge"></div>
+          <div class="field"><label>Beneficiary marginal rate (%)</label><input type="number" step="1" min="0" data-path="settings.beneficiaryTaxRate"></div>
+        </div>
+        <p class="hint">Assumptions in v1: each gift runs a 7-year clock from its date to the <em>donor's</em> death — a joint gift is treated as each spouse giving half, so each half clocks to that spouse's own death. Tax tapers on the whole years survived: 0–3 yrs 100%, 3–4 yrs 80%, 4–5 yrs 60%, 5–6 yrs 40%, 6–7 yrs 20%, and exempt at 7+ yrs. A gift is only charged at the death of its donor, so the other death shows it as "charged at the other death"; it also uses up the donor's nil-rate band, so it reduces the band transferred to the survivor on the second death. The home passes to direct descendants so the RNRB applies and tapers £1 per £2 above £2m. Pension pots all count in the estate (2027 rules); each pot carries its own switch, and one nominated to the beneficiaries is paid out and charged at its owner's death (so it is gone by the second death), while a pot left unticked passes to the spouse and is only charged on the second death. Income tax on a drawn pension is nil when the deceased was under 75, otherwise the beneficiary's marginal rate — but with the double-taxation relief under s.567B ITEPA 2003 (Finance Act 2026): the share of the inheritance tax the pension has borne is deducted from the taxable pension income first, so income tax is not charged twice on the same money.</p>
+      </details>
+    </div>
+  </details>
+</div>
+
+<script>
+"use strict";
+
+const STORAGE_KEY = "undercroft.iht.state.v1";
+const ASSET_LABELS = { residences: "residence", cars: "car", savings: "savings pot" };
+const ITEM_LABELS = { gifts: "gift", liabilities: "liability" };
+
+function uid() {
+  return (crypto.randomUUID && crypto.randomUUID()) || "id-" + Math.random().toString(36).slice(2, 10);
+}
+function blankAsset() { return { id: uid(), name: "", value: null, toBeneficiaries: false }; }
+function blankOwner() { return { id: uid(), name: "", dateOfBirth: "", ageAtDeath: null, pensions: [blankAsset()] }; }
+function blankGift() { return { id: uid(), name: "", value: null, dateOfGift: "", owner: "joint" }; }
+function blankLiability() { return { id: uid(), name: "", value: null }; }
+
+function defaultSettings() {
+  return {
+    estateToSpouse: true,
+    transferBands: true,
+    nrb: 325000, rnrb: 175000, ihtRate: 40,
+    pensionIncomeTaxAge: 75, beneficiaryTaxRate: 40,
+  };
+}
+function defaultState() {
+  return {
+    version: 1, updatedAt: null,
+    owners: [blankOwner(), blankOwner()],
+    residences: [blankAsset()],
+    cars: [blankAsset()],
+    savings: [blankAsset()],
+    gifts: [],
+    liabilities: [],
+    settings: defaultSettings(),
+  };
+}
+
+/* ---------- state ---------- */
+let state = loadState();
+// Which death the Outcome panel is pricing. null follows the derived order (the
+// latest death when both are known); "first"/"second" pin it via the toggle.
+let deathView = null;
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return normalise(JSON.parse(raw));
+  } catch (e) { /* default */ }
+  return defaultState();
+}
+
+function normalise(input) {
+  const s = Object.assign(defaultState(), input || {});
+  s.version = 1;
+  s.settings = Object.assign(defaultSettings(), s.settings || {});
+  delete s.settings.scenario;
+  // The pension election moved onto each pot, so a file saved under the old
+  // global switch drops it rather than carrying a setting nothing reads.
+  delete s.settings.pensionToBeneficiaries;
+  // The model handles a couple only, so an imported/legacy file is capped at two owners.
+  s.owners = Array.isArray(s.owners) ? s.owners.slice(0, 2) : [];
+  s.owners.forEach(o => {
+    o.id = o.id || uid();
+    o.name = o.name || "";
+    o.dateOfBirth = o.dateOfBirth || "";
+    o.ageAtDeath = toNumber(o.ageAtDeath);
+    o.pensions = Array.isArray(o.pensions) ? o.pensions : [];
+    o.pensions.forEach(p => { p.id = p.id || uid(); p.name = p.name || ""; p.value = toNumber(p.value); p.toBeneficiaries = !!p.toBeneficiaries; });
+  });
+  ["residences", "cars", "savings", "liabilities"].forEach(k => {
+    s[k] = Array.isArray(s[k]) ? s[k] : [];
+    s[k].forEach(a => { a.id = a.id || uid(); a.name = a.name || ""; a.value = toNumber(a.value); });
+  });
+  s.gifts = Array.isArray(s.gifts) ? s.gifts : [];
+  s.gifts.forEach(g => { g.id = g.id || uid(); g.name = g.name || ""; g.value = toNumber(g.value); g.dateOfGift = g.dateOfGift || ""; g.owner = (g.owner === "o1" || g.owner === "o2") ? g.owner : "joint"; });
+  return s;
+}
+
+function toNumber(v) {
+  if (v === null || v === undefined || v === "") return null;
+  const n = typeof v === "number" ? v : parseFloat(String(v).replace(/[^0-9.\-]/g, ""));
+  return isNaN(n) ? null : n;
+}
+const sumValues = (list) => list.reduce((t, a) => t + (a.value || 0), 0);
+// The money in an owner's pots that were nominated out to the beneficiaries, which
+// are drawn at that owner's death rather than passing to a surviving spouse.
+const sumNominated = (owner) => owner ? sumValues(owner.pensions.filter(p => p.toBeneficiaries)) : 0;
+const gbp = (n) => "£" + Math.round(n || 0).toLocaleString("en-GB");
+
+/* ---------- persistence ---------- */
+let saveTimer = null;
+function save() {
+  state.updatedAt = new Date().toISOString();
+  if (saveTimer) clearTimeout(saveTimer);
+  setChip("saving");
+  saveTimer = setTimeout(() => {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    setChip("saved");
+  }, 300);
+}
+function setChip(name) {
+  const chip = document.getElementById("saveChip");
+  chip.dataset.state = name;
+  chip.textContent = name === "saving" ? "Saving…" : "Saved";
+}
+
+/* ---------- path helpers ---------- */
+function setPath(obj, path, value) {
+  const parts = path.split(".");
+  let node = obj;
+  for (let i = 0; i < parts.length - 1; i++) node = node[parts[i]];
+  node[parts[parts.length - 1]] = value;
+}
+
+/* ---------- age helpers ---------- */
+function ageFromDOB(dob) {
+  if (!dob) return null;
+  const b = new Date(dob);
+  if (isNaN(b.getTime())) return null;
+  const now = new Date();
+  let age = now.getFullYear() - b.getFullYear();
+  const m = now.getMonth() - b.getMonth();
+  if (m < 0 || (m === 0 && now.getDate() < b.getDate())) age--;
+  return age;
+}
+
+// Death date inferred from date of birth + age at death.
+function deathDateFor(owner) {
+  if (!owner || !owner.dateOfBirth || owner.ageAtDeath == null) return null;
+  const b = new Date(owner.dateOfBirth);
+  if (isNaN(b.getTime())) return null;
+  const d = new Date(b.getTime());
+  d.setFullYear(b.getFullYear() + toNumber(owner.ageAtDeath));
+  return d;
+}
+
+// Taper relief: a gift is taxable if made within 7 years of death, and the tax is
+// reduced on a sliding scale by the number of whole years survived — 3-4 yrs 80%,
+// 4-5 yrs 60%, 5-6 yrs 40%, 6-7 yrs 20%, and nothing once 7 years have passed.
+function taperFor(giftDate, deathDate) {
+  if (!giftDate || !deathDate) return { factor: 1, years: null, exempt: false };
+  const g = new Date(giftDate), d = new Date(deathDate);
+  if (isNaN(g.getTime()) || isNaN(d.getTime())) return { factor: 1, years: null, exempt: false };
+  const years = (d - g) / (365.25 * 24 * 3600 * 1000);
+  if (years < 0) return { factor: 1, years, exempt: false };
+  if (years >= 7) return { factor: 0, years, exempt: true };
+  if (years >= 6) return { factor: 0.2, years, exempt: false };
+  if (years >= 5) return { factor: 0.4, years, exempt: false };
+  if (years >= 4) return { factor: 0.6, years, exempt: false };
+  if (years >= 3) return { factor: 0.8, years, exempt: false };
+  return { factor: 1, years, exempt: false };
+}
+
+/* ---------- the model ---------- */
+function compute() {
+  const s = state.settings;
+  // The order of deaths follows from the death dates: the latest death is the
+  // second, the earlier one the first. With only one death date set, that death
+  // is the first (the other owner is still alive).
+  const deaths = state.owners
+    .map((o, idx) => ({ idx, date: deathDateFor(o) }))
+    .filter(d => d.date)
+    .sort((a, b) => a.date - b.date);
+  // Follow the derived order by default; the "first / second death" toggle can pin
+  // the view to the earlier death. A pin that is no longer valid falls back.
+  let isLast = deaths.length >= 2;
+  let deceasedIdx = deaths.length ? deaths[deaths.length - 1].idx : 0;
+  if (deathView === "first" && deaths.length >= 1) { isLast = false; deceasedIdx = deaths[0].idx; }
+  else if (deathView === "second" && deaths.length >= 2) { isLast = true; deceasedIdx = deaths[deaths.length - 1].idx; }
+  const deceased = state.owners[deceasedIdx];
+  const survivor = state.owners[deceasedIdx === 0 ? 1 : 0];
+
+  const assets = sumValues(state.residences) + sumValues(state.cars) + sumValues(state.savings);
+  // Which pots are drawn, and when, is decided pot by pot: one nominated to the
+  // beneficiaries comes out at its owner's death, one left to the spouse passes
+  // across untaxed and only comes out when the second spouse dies. So the pots the
+  // first to die nominated out are gone by the second death, and they are also what
+  // the first death was charged on.
+  const totalPensions = state.owners.reduce((t, o) => t + sumValues(o.pensions), 0);
+  const deceasedPension = deceased ? sumValues(deceased.pensions) : 0;
+  const deceasedNominated = deceased ? sumNominated(deceased) : 0;
+  const drawnByFirstDeath = isLast ? sumNominated(survivor) : 0;
+  const pensionValue = isLast
+    ? Math.max(0, totalPensions - drawnByFirstDeath)
+    : deceasedPension;
+  const liabilities = sumValues(state.liabilities);
+
+  const deathDate = deathDateFor(deceased);
+  const ownerDeaths = state.owners.map(o => deathDateFor(o));
+  const giftLines = state.gifts.map(g => {
+    const value = g.value || 0;
+    const owner = (g.owner === "o1" || g.owner === "o2") ? g.owner : "joint";
+    // A joint gift is each spouse giving half, so each half runs its own 7-year
+    // clock to that spouse's death. A single-owner gift clocks to that owner.
+    const shares = owner === "joint"
+      ? [{ idx: 0, share: 0.5 }, { idx: 1, share: 0.5 }]
+      : [{ idx: owner === "o1" ? 0 : 1, share: 1 }];
+    const halves = shares.map(sh => {
+      const t = taperFor(g.dateOfGift, ownerDeaths[sh.idx]);
+      const o = state.owners[sh.idx];
+      return {
+        ownerIdx: sh.idx,
+        ownerName: (o && o.name) || ("Owner " + (sh.idx + 1)),
+        share: sh.share,
+        value: value * sh.share,
+        years: t.years, factor: t.factor, exempt: t.exempt,
+        countable: value * sh.share * t.factor,
+      };
+    });
+    // Only the donor whose death we are modelling is charged at this death; the
+    // other half of a joint gift falls at the other death.
+    return {
+      name: g.name || "Gift",
+      owner, value, halves,
+      atThisDeath: halves.filter(h => h.ownerIdx === deceasedIdx),
+    };
+  });
+  const chargeableGifts = giftLines.reduce((t, g) => t + g.atThisDeath.reduce((n, h) => n + h.countable, 0), 0);
+
+  const grossEstate = assets + pensionValue;
+  const netEstate = grossEstate - liabilities;
+
+  // The spouse exemption only applies where there is actually a surviving spouse. A
+  // single-person plan has no spouse to exempt to, so its estate is charged normally.
+  const exemptToSpouse = !isLast && s.estateToSpouse && !!survivor;
+
+  // A failed PET is charged at the donor's own death, where it also uses up that
+  // donor's nil-rate band. So a gift — or a pension paid out to the beneficiaries —
+  // made by the first to die consumes band that would otherwise transfer to the
+  // survivor: less band transfers, and the tax element lands on the second death.
+  const otherIdx = deceasedIdx === 0 ? 1 : 0;
+  const firstDeathGifts = isLast
+    ? giftLines.reduce((t, g) => t + g.halves.filter(h => h.ownerIdx === otherIdx).reduce((n, h) => n + h.countable, 0), 0)
+    : 0;
+  const firstDeathPension = drawnByFirstDeath;
+  const firstDeathChargeable = firstDeathGifts + firstDeathPension;
+  const transferBands = isLast && !!s.transferBands;
+  const transferredNrb = transferBands ? Math.max(0, (s.nrb || 0) - firstDeathChargeable) : 0;
+
+  const nrbTotal = (s.nrb || 0) + transferredNrb;
+  const hasHome = state.residences.some(r => (r.value || 0) > 0);
+  let rnrbTotal = (hasHome && !exemptToSpouse) ? (s.rnrb || 0) * (transferBands ? 2 : 1) : 0;
+  // On a first death the estate passes to the spouse, except any pension nominated
+  // out to the beneficiaries — that part comes out here and is charged at this death.
+  const chargeableEstate = exemptToSpouse ? deceasedNominated : netEstate;
+  const spouseExemptAmount = exemptToSpouse ? netEstate - chargeableEstate : 0;
+  const estateForIHT = chargeableEstate + chargeableGifts;
+  if (rnrbTotal && estateForIHT > 2000000) rnrbTotal = Math.max(0, rnrbTotal - (estateForIHT - 2000000) / 2);
+  const bands = nrbTotal + rnrbTotal;
+
+  const taxable = Math.max(0, estateForIHT - bands);
+  const iht = taxable * (s.ihtRate || 0) / 100;
+
+  const ageAtDeath = deceased ? toNumber(deceased.ageAtDeath) : null;
+  // Income tax only bites when the pension is actually drawn by the beneficiaries —
+  // not when it passes to the spouse.
+  const pensionDrawn = exemptToSpouse ? deceasedNominated : pensionValue;
+  const pensionTaxable = pensionDrawn > 0 && ageAtDeath != null && ageAtDeath >= (s.pensionIncomeTaxAge || 75);
+  // Double-taxation relief (s.567B ITEPA 2003, Finance Act 2026): where the pension has
+  // borne inheritance tax, that portion of the drawn pension is not charged to income tax
+  // as well. The tax is apportioned by the fund's share of the chargeable estate, which is
+  // the method used in the published worked examples.
+  const ihtOnPension = (pensionTaxable && estateForIHT > 0)
+    ? iht * Math.min(1, pensionValue / estateForIHT) : 0;
+  const pensionTaxableIncome = Math.max(0, pensionDrawn - ihtOnPension);
+  const pensionIncomeTax = pensionTaxable ? pensionTaxableIncome * (s.beneficiaryTaxRate || 0) / 100 : 0;
+  const totalTax = iht + pensionIncomeTax;
+
+  return {
+    deceased, survivor, isLast, deathsCount: deaths.length, exemptToSpouse, assets, pensionValue, liabilities,
+    pensionDrawn, spouseExemptAmount, chargeableGifts, giftLines, deathDate, grossEstate, netEstate, estateForIHT,
+    transferredNrb, firstDeathChargeable, nrbTotal, rnrbTotal, bands,
+    taxable, iht, ageAtDeath, pensionTaxable, ihtOnPension, pensionTaxableIncome, pensionIncomeTax, totalTax,
+  };
+}
+
+/* ---------- rendering ---------- */
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const moneyField = (label, path, value) =>
+  `<div class="field narrow money"><label>${esc(label)}</label><input type="number" inputmode="decimal" step="1" min="0" data-path="${path}" value="${value == null ? "" : esc(value)}"></div>`;
+const nameField = (path, value) =>
+  `<div class="field"><label>Name</label><input type="text" data-path="${path}" value="${esc(value)}"></div>`;
+const removeBtn = (key, index, owner) =>
+  `<button class="icon-remove" type="button" data-action="remove" data-key="${key}" data-index="${index}"${owner != null ? ` data-owner="${owner}"` : ""} title="Remove">×</button>`;
+
+function renderOwners() {
+  const box = document.getElementById("ownersList");
+  box.innerHTML = state.owners.length ? state.owners.map((o, i) => `
+    <div class="row">
+      <div class="field"><label>Name</label><input type="text" data-path="owners.${i}.name" value="${esc(o.name)}"></div>
+      <div class="field narrow"><label>Date of birth</label><input type="date" data-path="owners.${i}.dateOfBirth" value="${esc(o.dateOfBirth)}"></div>
+      <div class="field narrow"><label>Age now</label><div class="readonly" id="ageNow-${i}">—</div></div>
+      <div class="field narrow"><label>Age at death</label><input type="number" step="1" min="0" data-path="owners.${i}.ageAtDeath" value="${o.ageAtDeath == null ? "" : esc(o.ageAtDeath)}"></div>
+      ${removeBtn("owners", i)}
+    </div>`).join("") : `<p class="empty">No owners yet.</p>`;
+  document.getElementById("sumOwners").textContent = state.owners.map(o => o.name || "(unnamed)").join(" & ") || "—";
+  // The model is built around a couple, so it only handles two people — hide the
+  // "add owner" control once there are two, and never render more.
+  const addOwnerBtn = document.getElementById("addOwnerBtn");
+  if (addOwnerBtn) addOwnerBtn.hidden = state.owners.length >= 2;
+  state.owners.forEach((o, i) => {
+    const el = document.getElementById("ageNow-" + i);
+    if (el) { const a = ageFromDOB(o.dateOfBirth); el.textContent = a == null ? "—" : a + " yrs"; }
+  });
+}
+
+function renderAssetList(key, boxId, sumId) {
+  const list = state[key];
+  document.getElementById(boxId).innerHTML = list.length ? list.map((a, i) => `
+    <div class="row">
+      ${nameField(`${key}.${i}.name`, a.name)}
+      ${moneyField("Value", `${key}.${i}.value`, a.value)}
+      ${removeBtn(key, i)}
+    </div>`).join("") : `<p class="empty">No ${ASSET_LABELS[key]} entries yet.</p>`;
+  document.getElementById(sumId).textContent = `${list.length} item${list.length === 1 ? "" : "s"} · ${gbp(sumValues(list))}`;
+}
+
+function renderPensions() {
+  const body = document.getElementById("pensionsBody");
+  if (!state.owners.length) {
+    body.innerHTML = `<p class="empty">Add an owner first to record their pensions.</p>`;
+    document.getElementById("sumPensions").textContent = "";
+    return;
+  }
+  body.innerHTML = state.owners.map((o, oi) => {
+    const rows = o.pensions.length ? o.pensions.map((p, pi) => `
+      <div class="row">
+        ${nameField(`owners.${oi}.pensions.${pi}.name`, p.name)}
+        ${moneyField("Value", `owners.${oi}.pensions.${pi}.value`, p.value)}
+        <label class="check" title="Ticked: paid to the beneficiaries at this death. Unticked: passes to the spouse, drawn after the second death."><input type="checkbox" data-path="owners.${oi}.pensions.${pi}.toBeneficiaries"${p.toBeneficiaries ? " checked" : ""}> To beneficiaries at this death</label>
+        ${removeBtn("pensions", pi, oi)}
+      </div>`).join("") : `<p class="empty">No pension pots yet.</p>`;
+    return `<div class="owner-block">
+      <div class="owner-head"><h3>${esc(o.name || "Owner " + (oi + 1))}</h3></div>
+      ${rows}
+      <button class="btn add-btn" type="button" data-action="add" data-key="pensions" data-owner="${oi}">+ Add pension pot</button>
+    </div>`;
+  }).join("");
+  const count = state.owners.reduce((n, o) => n + o.pensions.length, 0);
+  const total = state.owners.reduce((t, o) => t + sumValues(o.pensions), 0);
+  document.getElementById("sumPensions").textContent = `${count} pot${count === 1 ? "" : "s"} · ${gbp(total)}`;
+}
+
+function renderItems(key, boxId, sumId, withYears) {
+  const list = state[key];
+  const ownerOptions = (selected) => [
+    ["o1", (state.owners[0] && state.owners[0].name) || "Owner 1"],
+    ["o2", (state.owners[1] && state.owners[1].name) || "Owner 2"],
+    ["joint", "Joint"],
+  ].map(([v, label]) => `<option value="${v}"${selected === v ? " selected" : ""}>${esc(label)}</option>`).join("");
+  document.getElementById(boxId).innerHTML = list.length ? list.map((a, i) => `
+    <div class="row">
+      ${nameField(`${key}.${i}.name`, a.name)}
+      ${moneyField("Value", `${key}.${i}.value`, a.value)}
+      ${withYears ? `<div class="field narrow"><label>Date of gift</label><input type="date" data-path="${key}.${i}.dateOfGift" value="${esc(a.dateOfGift)}"></div>
+      <div class="field narrow"><label>Made by</label><select data-path="${key}.${i}.owner">${ownerOptions(a.owner)}</select></div>` : ""}
+      ${removeBtn(key, i)}
+    </div>`).join("") : `<p class="empty">No ${ITEM_LABELS[key]} entries yet.</p>`;
+  const el = document.getElementById(sumId);
+  if (el) el.textContent = list.length ? `${list.length} · ${gbp(sumValues(list))}` : "";
+}
+
+function renderSettings() {
+  const s = state.settings;
+  document.getElementById("estateToSpouse").checked = !!s.estateToSpouse;
+  document.getElementById("transferBands").checked = !!s.transferBands;
+  document.querySelectorAll('[data-path^="settings."]').forEach(el => {
+    const key = el.dataset.path.split(".")[1];
+    if (el.type === "checkbox") el.checked = !!s[key];
+    else if (el.tagName === "SELECT") el.value = s[key];
+    else el.value = s[key] == null ? "" : s[key];
+  });
+}
+
+function renderResults() {
+  const m = compute();
+  // Reflect the current view on the toggle: "First death" is always available once
+  // a death date exists; "Second death" only when both owners are deceased.
+  const activeView = m.isLast ? "second" : "first";
+  const firstBtn = document.querySelector('#deathToggle [data-view="first"]');
+  const secondBtn = document.querySelector('#deathToggle [data-view="second"]');
+  if (firstBtn && secondBtn) {
+    firstBtn.disabled = m.deathsCount < 1;
+    secondBtn.disabled = m.deathsCount < 2;
+    firstBtn.classList.toggle("active", m.deathsCount > 0 && activeView === "first");
+    secondBtn.classList.toggle("active", m.deathsCount >= 2 && activeView === "second");
+  }
+  const dName = m.deceased ? (m.deceased.name || "the deceased") : "—";
+  const age = m.ageAtDeath == null ? "—" : m.ageAtDeath;
+  const scenarioText = m.ageAtDeath == null
+    ? "No death date set — enter an age at death for at least one owner."
+    : m.isLast
+      ? `Second death — ${dName} dies last, aged ${age}.`
+      : `First death — ${dName} dies${m.survivor ? ", survived by " + (m.survivor.name || "the other owner") : ""}, aged ${age}.`;
+  document.getElementById("resScenario").textContent = scenarioText;
+
+  document.getElementById("kpiIHT").textContent = gbp(m.iht);
+  document.getElementById("kpiIT").textContent = gbp(m.pensionIncomeTax);
+  document.getElementById("kpiTotal").textContent = gbp(m.totalTax);
+
+  const row = (label, value, neg) => `<li${neg ? ' class="neg"' : ""}><span>${label}</span><span>${value}</span></li>`;
+  const lines = [];
+  lines.push(row("Assets (residences, cars, savings)", gbp(m.assets)));
+  lines.push(row("Pension funds in the estate", gbp(m.pensionValue)));
+  lines.push(row("Gross estate", gbp(m.grossEstate)));
+  if (m.liabilities) lines.push(row("Less liabilities", "−" + gbp(m.liabilities), true));
+  m.giftLines.forEach(g => {
+    if (!g.value) return;
+    if (!g.atThisDeath.length) {
+      lines.push(row(`Gift · ${esc(g.name)} — charged at the other death`, "—"));
+      return;
+    }
+    g.atThisDeath.forEach(h => {
+      const detail = h.years == null
+        ? "death date not set"
+        : h.exempt
+          ? `${h.years.toFixed(1)} yrs before death — exempt (7+ yrs)`
+          : `${h.years.toFixed(1)} yrs before death — tapered to ${Math.round(h.factor * 100)}%`;
+      const who = g.owner === "joint" ? `${esc(h.ownerName)}'s half — ` : "";
+      lines.push(row(`Gift · ${esc(g.name)} (${who}${detail})`, "+" + gbp(h.countable)));
+    });
+  });
+  if (m.chargeableGifts) lines.push(row("Total chargeable gifts (within 7 years)", "+" + gbp(m.chargeableGifts)));
+  if (m.spouseExemptAmount) lines.push(row("Spouse exemption — passes to the surviving spouse", "−" + gbp(m.spouseExemptAmount), true));
+  lines.push(row("Chargeable at this death", gbp(m.estateForIHT)));
+  if (m.isLast && state.settings.transferBands) {
+    lines.push(row("Nil-rate band (own + transferred)", "−" + gbp(m.nrbTotal), true));
+    if (m.firstDeathChargeable) lines.push(row("First death's charges reduced the band transferred by", gbp(m.firstDeathChargeable)));
+  } else {
+    lines.push(row("Nil-rate band", "−" + gbp(m.nrbTotal), true));
+  }
+  if (m.rnrbTotal) lines.push(row("Residence nil-rate band", "−" + gbp(m.rnrbTotal), true));
+  lines.push(row("Taxable at this death", gbp(m.taxable)));
+  lines.push(row(`Inheritance tax @ ${state.settings.ihtRate}%`, gbp(m.iht)));
+  if (m.pensionValue) {
+    lines.push(row(
+      m.pensionDrawn === 0
+        ? "Pension passes to the surviving spouse — not drawn yet"
+        : m.pensionTaxable
+          ? `Pension drawn by beneficiaries (age ${m.ageAtDeath} ≥ ${state.settings.pensionIncomeTaxAge})`
+          : `Pension drawdown — tax free (death before ${state.settings.pensionIncomeTaxAge})`,
+      gbp(m.pensionIncomeTax)));
+  }
+  document.getElementById("resBreakdown").innerHTML = lines.join("");
+}
+
+function renderAll() {
+  renderOwners();
+  renderAssetList("residences", "residencesList", "sumResidences");
+  renderPensions();
+  renderAssetList("cars", "carsList", "sumCars");
+  renderAssetList("savings", "savingsList", "sumSavings");
+  renderSettings();
+  renderItems("gifts", "giftsList", "sumGifts", true);
+  renderItems("liabilities", "liabilitiesList", "sumLiabilities", false);
+  renderResults();
+}
+
+function refreshSummaries() {
+  ["residences", "cars", "savings"].forEach(k => {
+    const el = document.getElementById("sum" + k.charAt(0).toUpperCase() + k.slice(1));
+    if (el) el.textContent = `${state[k].length} item${state[k].length === 1 ? "" : "s"} · ${gbp(sumValues(state[k]))}`;
+  });
+  const potCount = state.owners.reduce((n, o) => n + o.pensions.length, 0);
+  const potTotal = state.owners.reduce((t, o) => t + sumValues(o.pensions), 0);
+  document.getElementById("sumPensions").textContent = `${potCount} pot${potCount === 1 ? "" : "s"} · ${gbp(potTotal)}`;
+  state.owners.forEach((o, i) => {
+    const el = document.getElementById("ageNow-" + i);
+    if (el) { const a = ageFromDOB(o.dateOfBirth); el.textContent = a == null ? "—" : a + " yrs"; }
+  });
+}
+
+/* ---------- events ---------- */
+document.addEventListener("input", (e) => {
+  const path = e.target.dataset && e.target.dataset.path;
+  if (!path) return;
+  let value;
+  if (e.target.type === "checkbox") value = e.target.checked;
+  else if (e.target.type === "number") value = toNumber(e.target.value);
+  else value = e.target.value;
+  setPath(state, path, value);
+  save();
+  refreshSummaries();
+  renderResults();
+});
+
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-action]");
+  if (!btn) return;
+  const action = btn.dataset.action, key = btn.dataset.key;
+
+  if (action === "view") {
+    if (btn.disabled) return;
+    deathView = btn.dataset.view === "second" ? "second" : "first";
+    renderResults();
+    return;
+  }
+
+  const index = btn.dataset.index != null ? Number(btn.dataset.index) : null;
+  const owner = btn.dataset.owner != null ? Number(btn.dataset.owner) : null;
+
+  if (action === "add") {
+    if (key === "owners") { if (state.owners.length < 2) state.owners.push(blankOwner()); }
+    else if (key === "pensions") state.owners[owner].pensions.push(blankAsset());
+    else if (key === "gifts") state.gifts.push(blankGift());
+    else if (key === "liabilities") state.liabilities.push(blankLiability());
+    else state[key].push(blankAsset());
+    save(); renderAll();
+  } else if (action === "remove") {
+    if (key === "owners") state.owners.splice(index, 1);
+    else if (key === "pensions") state.owners[owner].pensions.splice(index, 1);
+    else state[key].splice(index, 1);
+    save(); renderAll();
+  }
+});
+
+/* ---------- import / export ---------- */
+document.getElementById("exportBtn").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = "iht-plan.json";
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+});
+document.getElementById("importBtn").addEventListener("click", () => document.getElementById("fileInput").click());
+document.getElementById("fileInput").addEventListener("change", (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try { state = normalise(JSON.parse(reader.result)); save(); renderAll(); }
+    catch (err) { alert("That file is not valid JSON."); }
+  };
+  reader.readAsText(file);
+  e.target.value = "";
+});
+document.getElementById("newBtn").addEventListener("click", () => {
+  if (!confirm("Start a new plan? Anything not exported will be lost.")) return;
+  state = defaultState(); save(); renderAll();
+});
+
+renderAll();
+</script>
+</body>
+</html>
