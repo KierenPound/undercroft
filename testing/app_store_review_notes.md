@@ -54,6 +54,17 @@ YOUTUBE CONTENT
 "Song for the page" plays a public YouTube video through the official embed. It needs a
 network connection and is the only third-party *content* in the app.
 
+INHERITANCE TAX (IHT) MODELLER
+Home dashboard > "IHT Modeller" opens an inheritance-tax estimator for the estate. It
+models a death on or after 6 April 2027, when unused pension pots start counting towards
+the estate, and shows the estimated tax at the first and second death. It is a working
+estimate to help you plan — not a tax return and not professional advice — and the page
+says so on screen. This is the app's first screen that deals in money, so to be plain: the
+April 2027 rules it models, and the way it apportions the income-tax relief on a pension
+that has already borne inheritance tax (s.567B), are both still provisional. Nothing in it
+is advice. The modeller is free and ungated: nothing in it sits behind the in-app purchase,
+and it needs no account beyond the one you sign in with.
+
 CRASH REPORTING
 Unhandled errors are sent to Sentry (EU region) so faults can be traced and fixed. A report
 carries the error type, its message (with email addresses and opaque tokens redacted), the
@@ -82,7 +93,7 @@ A short demo guide is linked in-app under Settings > "Demo guide".
 | Item | Why it blocks review |
 |---|---|
 | Demo account email + password | Sign-up requires email confirmation ([auth_view.dart](file:///Users/kierenpound/Developer/UnderCroft/lib/views/auth_view.dart#L168-L173)), so a reviewer cannot create a working account themselves. Guideline 2.1 rejection risk. |
-| A populated estate on that demo account | The notes say every screen has content. Needs to actually be true, or the claim should be dropped. |
+| A populated estate on that demo account, including an IHT plan | The notes say every screen has content. Needs to actually be true, or the claim should be dropped. The IHT Modeller in particular opens on an empty plan by default, so it needs assets, liabilities and gifts saved for the new section to have anything to show — and it must be reachable from the home dashboard. |
 | Whether `Test Payment Logic` ships enabled | The notes above assume it is **off** by default. If you ship it on, the invite card appears locked to a reviewer with no way past it. |
 | App Privacy answers in App Store Connect | Crash reporting adds Sentry as a data processor, so "Crash Data" / "Diagnostics" must now be declared, and the [privacy policy](https://crabkingslair.com/privacy) should name Sentry. |
 
@@ -122,3 +133,65 @@ Stated here so the notes are not read as claiming more than the build does:
   [MONETISATION.md](file:///Users/kierenpound/Developer/UnderCroft/MONETISATION.md#L52-L74).
   The reviewer-facing notes describe what the build does today and say the gate is rehearsable,
   which is accurate. Be aware that a reviewer buying it will not get durable access.
+
+---
+
+## 6. Store privacy declarations (paste-ready)
+
+Both stores ask the same question — what does the app collect? — in different wording, and both
+must now name the financial data the IHT Modeller adds. The answers below are kept in each store's
+own terminology so they can be pasted straight into the form. Every category is one that exists in
+the code ([`lib/models`](file:///Users/kierenpound/Developer/UnderCroft/lib/models)); nothing is
+declared "just in case".
+
+### 6.1 App Store Connect → App Privacy
+
+Answer **"No" to tracking** for every row. The app has no analytics SDK, no advertising and no data
+broker, so no App Tracking Transparency prompt is needed and nothing is "used to track you".
+
+| Data type (Apple's menu) | Collected | Linked to you | Used for tracking | Purpose |
+|---|---|---|---|---|
+| Contact Info → Email Address | Yes | Yes | No | App Functionality |
+| Contact Info → Name | Yes | Yes | No | App Functionality |
+| Identifiers → User ID | Yes | Yes | No | App Functionality |
+| Financial Info → Other Financial Info | Yes | Yes | No | App Functionality |
+| User Content → Other User Content | Yes | Yes | No | App Functionality |
+| User Content → Photos or Videos | Yes | Yes | No | App Functionality |
+| Diagnostics → Crash Data | Yes | No | No | App Functionality |
+| Diagnostics → Performance Data | Yes | No | No | App Functionality |
+
+### 6.2 Play Console → Data safety
+
+| Play data type | Collected | Shared | Optional | Purpose |
+|---|---|---|---|---|
+| Personal info → Email address | Yes | No | Required (creates the account) | App functionality, Account management |
+| Personal info → Name | Yes | No | Optional | App functionality |
+| Personal info → Other info | Yes | No | Optional | App functionality |
+| Financial info → Other financial info | Yes | No | Optional | App functionality |
+| Photos and videos → Photos, Videos | Yes | No | Optional | App functionality |
+| Files and docs | Yes | No | Optional | App functionality |
+| App activity → Other user-generated content | Yes | No | Optional | App functionality |
+| App info and performance → Crash logs, Diagnostics | Yes | No | Optional | App functionality |
+
+Global answers: **all data encrypted in transit — Yes**; **users can request deletion — Yes**
+(Settings → "Delete my account", or email support); **data sold — No**.
+
+### 6.3 The rows the IHT Modeller adds, and the fine print
+
+- **Financial Info → Other Financial Info** (Apple) and **Financial info → Other financial info**
+  (Play) is the new row. The plan holds assets, liabilities, gifts and pension values, all typed in
+  by the user — nothing is pulled from a bank, a broker or any third party, and it is never shared.
+  It is the app's only financial data type.
+- **Diagnostics is deliberately "not linked"** on Apple: the Sentry report carries no account
+  identity (see CRASH REPORTING above).
+- **Contact Info → Contacts is deliberately NOT declared** on Apple, and Play's *Contacts* type is
+  left off: the estate's contacts are typed in by hand and are never read from the device's address
+  book, which the app does not request.
+- **Purchases / Purchase history is deliberately NOT declared**: the only purchase is the Apple
+  in-app purchase, which Apple already holds.
+- **Personal info → Other info** (Play) is the National Insurance and CHI numbers recorded in
+  `about_you`. This predates the IHT work. Apple has no government-ID type — the closest, *Sensitive
+  Info*, is about protected characteristics — so on Apple it sits under *Other User Content* unless
+  you choose to call it out in the review notes.
+- If a recorded video keeps its **soundtrack**, add *Audio Data* (Apple) / *Voice or sound
+  recordings* (Play) to match; the current answer treats a recording as a video file.
