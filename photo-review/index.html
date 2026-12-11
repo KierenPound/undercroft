@@ -91,6 +91,7 @@ select{padding:6px 9px;border:1px solid var(--border);border-radius:8px;backgrou
     <section class="pane">
       <div class="toolbar">
         <span class="path" id="panePath">Select a folder</span>
+        <span class="count" id="paneDates"></span>
         <span class="count" id="paneCount"></span>
         <button class="btn danger" id="binFolder" hidden>Bin folder</button>
         <span class="spacer"></span>
@@ -277,6 +278,7 @@ async function loadFolder() {
 
 function renderPane(data) {
   document.getElementById('panePath').textContent = data.label;
+  document.getElementById('paneDates').textContent = data.dates || '';
   document.getElementById('paneCount').textContent =
     `${data.total} photo${data.total === 1 ? '' : 's'}` + (data.folders.length ? ` · ${data.folders.length} subfolder(s)` : '');
   const binFolder = document.getElementById('binFolder');

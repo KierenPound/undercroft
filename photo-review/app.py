@@ -79,6 +79,40 @@ def is_photo(name: str) -> bool:
     return Path(name).suffix.lower() in PHOTO_EXTS and not name.startswith(".")
 
 
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+          "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def _photo_stamp(value) -> float | None:
+    """Turn a photo's 'modified' field (epoch seconds or a Drive ISO string) into a timestamp."""
+    if isinstance(value, (int, float)) and value > 0:
+        return float(value)
+    if isinstance(value, str) and value:
+        try:
+            return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            return None
+    return None
+
+
+def date_range_label(photos: list[dict]) -> str:
+    """Human label for the span of dates across a folder, e.g. '4-8 Sep 2010'."""
+    stamps = [stamp for stamp in (_photo_stamp(photo.get("modified")) for photo in photos) if stamp]
+    if not stamps:
+        return ""
+    first = datetime.fromtimestamp(min(stamps))
+    last = datetime.fromtimestamp(max(stamps))
+    if first.date() == last.date():
+        return f"{first.day} {MONTHS[first.month - 1]} {first.year}"
+    if (first.year, first.month) == (last.year, last.month):
+        return f"{first.day}-{last.day} {MONTHS[first.month - 1]} {first.year}"
+    if first.year == last.year:
+        return (f"{first.day} {MONTHS[first.month - 1]} - "
+                f"{last.day} {MONTHS[last.month - 1]} {first.year}")
+    return (f"{first.day} {MONTHS[first.month - 1]} {first.year} - "
+            f"{last.day} {MONTHS[last.month - 1]} {last.year}")
+
+
 def drive_escape(value: str) -> str:
     """Escape a string for use inside a Drive query literal."""
     return value.replace("\\", "\\\\").replace("'", "\\'")
@@ -851,6 +885,7 @@ def folder_payload(query: dict) -> dict:
     label, kind, folders, photos = node_folder(node)
     photos.sort(key=lambda item: natural_key(item["name"]))
     total = len(photos)
+    dates = date_range_label(photos)
     if size > 0:
         start = (page - 1) * size
         photos = photos[start:start + size]
@@ -861,7 +896,7 @@ def folder_payload(query: dict) -> dict:
     for photo in photos:
         photo["thumb"] = f"/api/thumb?node={urllib.parse.quote(photo['node'])}&v={photo['modified']}"
     return {
-        "node": node, "label": label, "kind": kind,
+        "node": node, "label": label, "kind": kind, "dates": dates,
         "folders": folders, "photos": photos,
         "total": total, "page": page, "size": size, "pages": pages,
         "deleteLabel": "Bin" if kind == "local" else CFG["targets"]["delete"],
