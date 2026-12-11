@@ -1,0 +1,228 @@
+# UnderCroft — IHT Modeller and web roadmap
+
+Working task list. Phase 1 is built; the rest is not. Tick items off as they land.
+
+The order below is deliberate: **get the IHT Modeller working in the iOS/Android app first**, because it is the cheapest
+thing that has to be built anyway, it needs no auth and no payments, and it proves the model in the place the users
+actually are. The web work follows.
+
+---
+
+## Phase 1 — IHT Modeller as a real page in the iOS/Android app
+
+The model already exists and is tested in `site/iht-dashboard.html` (single self-contained page, 26 assertions across the
+relief/owner/single-person suites). This phase moves it into the app so it persists per estate.
+
+### 1.1 Decide the persistence shape
+
+- [x] Decided: **one JSONB document per estate** rather than one column per field — the plans are a single nested
+      object (`owners[]`, `gifts[]`, `assets[]`, `settings{}`) and will keep changing as the rules move. One row per
+      estate also means autosave is an upsert on `estate_id`, with no row id to hunt for.
+- [x] Decided the **document format is shared** with the web page's Export/Import JSON — same shape, same
+      `schema_version`, verified by `test/iht_calculator_test.dart` round-tripping the page's own documents.
+- [x] Decided visibility: **any linked member may read it, only owners may write** (the `about_you` / `ad_hoc_data`
+      pattern). An executor will need to see the plan; none of them should be quietly re-writing the figures.
+      If that is wrong it is a one-line policy change in `0040` — see Open decisions.
+
+### 1.2 Backend
+
+- [x] Migration `supabase/migrations/0040_create_iht_scenarios.sql`: `iht_scenarios` with `estate_id` (UNIQUE),
+      `plan jsonb not null default '{}'`, `schema_version int not null default 1`, `created_at`, `updated_at`.
+- [x] RLS policies modelled on `0013_create_ad_hoc_data.sql` (select for any linked member, write for owners).
+- [x] `schema_version` stored beside the document, so a future shape change can be found by query rather than by
+      opening every plan — this is the mistake the page's `normalise()` exists to paper over, and it should not be
+      repeated.
+
+### 1.3 App code
+
+- [x] `lib/models/iht_plan.dart` — the document model (`IhtPlan`, `IhtOwner`, `IhtAsset`, `IhtGift`, `IhtSettings`),
+      `fromJson` / `toJson` / `normalise`, plus `ihtGbp` money formatting. Named for the document rather than the
+      table because it is the page's Export/Import format, not a row.
+- [x] `lib/repositories/iht_scenario_repository.dart` — `fetchForEstate` / `save` (upsert), plus the `Provider` and
+      `FutureProvider.autoDispose` pair, following `lib/repositories/ad_hoc_data_repository.dart` and reading
+      `estateIdProvider`.
+- [x] `lib/services/iht_calculator.dart` — **pure Dart port of `compute()`**, no Flutter imports, so it is unit
+      testable. This is the single source of truth: the web page must be regenerated from it, not allowed to drift.
+- [x] Ported the test assertions into `test/iht_calculator_test.dart` (band transfer, taper relief, PET knock-on,
+      NRB/RNRB taper, s.567B pension relief, two-owner cap, single-person spouse exemption). Every expected figure was
+      taken from running the reference page itself, not hand arithmetic, so the two cannot silently diverge.
+- [x] `lib/views/iht_planner_view.dart` — the UI: owners, pensions, residences, cars, savings, gifts, liabilities,
+      assumptions, and the outcome panel with the first / second death toggle. Rows are keyed by document id so a
+      field cannot lose its text when a sibling row is added or removed.
+- [x] All colour comes from `AppPalette.of(context)` — none of the page's hard-coded sage is copied in, so the other
+      five schemes and both brightnesses work.
+- [x] Autosave on change (700 ms debounce, in-flight writes coalesced), the in-app equivalent of the page's
+      `localStorage` autosave, with a Saving / Saved / Not saved chip in the app bar.
+- [x] Seed the owners from `about_you` (`lib/models/about_you.dart`) where the names are already recorded — only when
+      the plan has never been saved, and only into a blank name, so it can never overwrite a correction.
+- [x] A visible **"Estimates only — not advice"** disclaimer, plus a plain-English note that the April 2027 rules and
+      the s.567B apportionment are still provisional.
+
+### 1.4 Wiring
+
+- [x] `/iht-planner` route in the `GoRouter` in `lib/main.dart`.
+- [x] Entry point on the home dashboard, so the page is findable without knowing the URL.
+- [x] Optional: an IHT summary in the print output (`lib/services/estate_print_service.dart` already exists) —
+      recomputed from the saved plan with `IhtCalculator.compute`, not read off the screen, and omitted entirely when
+      the plan is empty so an unused modeller prints nothing.
+
+### 1.5 Deliberately not built
+
+- **Export / Import JSON in the app.** The plan is persisted per estate in Supabase, so a file is not needed to keep
+  it. The page keeps its own Export/Import because it has no account behind it; the app does not need a second copy.
+  If a plan ever has to move *into* the app, the shared document format means dropping the page's exported JSON in
+  through the API is a `curl` away, and `IhtPlan.fromJson` already accepts it.
+
+
+---
+
+## Phase 2 — Publish the standalone IHT page
+
+- [x] Deployment: `site/` publishes **automatically via Cloudflare on push** — no workflow or manual
+      `wrangler pages deploy` needed. A push to the branch is the deploy.
+- [x] Confirm `site/iht-dashboard.html` is reachable at the intended URL — `https://undercroftvault.com/iht-dashboard.html`
+      (and the extensionless `/iht-dashboard`) both answer 200.
+- [x] **Import/Export already exists** on the page (Export JSON / Import JSON, plus `localStorage` autosave) — verified
+      both round-trip against the shared document format from Phase 1. This caught a real drift: the app had moved the
+      pension election onto each pot (`IhtAsset.toBeneficiaries`), while the page still had one global
+      `settings.pensionToBeneficiaries` switch that `normalise()` silently dropped on import. The page now uses the
+      per-pot switch, so an app → page → app trip keeps each pot's choice. The page's `compute()` was re-run against the
+      scenarios the Dart tests pin (£190k pot at the second death: IHT £80,000, income tax £70,933; a £100k pot
+      nominated at the first death: chargeable £100,000, transferred NRB £225,000, IHT £120,000) and agrees to the
+      penny.
+- [x] Check the page at phone width — the rows are `flex-wrap` with 180px-basis fields and the KPI/grid columns collapse
+      at 640px, so the row fields stack and the new per-pot switch wraps onto its own line.
+- [x] Confirm no secrets, keys or Supabase URLs are present in the page (it should be entirely self-contained) — the only
+      script is the page's own inline one: no `src`, no `fetch`/`XHR`, no Supabase URL or key. `localStorage` is the only
+      persistence.
+- [x] Title / meta description / social preview tags for the published page — `title`, `description`, `og:type/title/
+      description/url` and `twitter:card` are all set.
+
+---
+
+## Phase 3 — Link it from the main site page
+
+- [ ] Add the IHT Modeller to `site/index.html` (there is currently **no** link to `iht-dashboard.html` from the main
+      page, nor to `energy-dashboard.html`).
+- [ ] Match the existing card/section styling and the Sage palette already defined in that page's `:root`.
+- [ ] Decide the framing — a free tool that needs no account is a good acquisition hook, so the copy matters.
+
+---
+
+## Phase 4 — The web app (the seven slices)
+
+The IHT Modeller (old slice 5) is delivered in Phase 1 — a Flutter page that also happens to prove the web build. The
+remaining slices, in order:
+
+| # | Slice | Risk | Depends on |
+|---|-------|------|------------|
+| 1 | **Web plumbing** — deploy `build/web`; mirror the Pages job in `.github/workflows/deploy-energy-dashboard.yml` | Low | — |
+| 2 | **Auth in a browser** — Supabase redirect allow-list, `/login-callback`, session storage, 2FA, lock page | Medium | 1 |
+| 3 | **Executor read-only surface** — reuses the existing `role = 'executor'`; this is UI treatment, not a new permissions model | Medium | 1, 2 |
+| 4 | **Attachments read / download / print on web** — the executor's main need, and genuinely better on a desk than on a phone | Medium | 2, 3 |
+| 6 | **Uploads on web** — the bytes-based picker path already exists in `lib/views/widgets/attachments_section.dart` | Medium | 4 |
+| 7 | **Payments / unlock on web** — the real wall: `lib/services/payment_service.dart` returns `unavailable` on web, and App Store Guideline 3.1.1 restricts pointing at an external checkout. Separate decision. | **High** | later |
+
+### Slice 1 — Web plumbing
+
+- [ ] Add a deploy workflow for `build/web` (Pages project + `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`).
+- [ ] Decide the hostname (e.g. `app.undercroftvault.com`).
+- [ ] Confirm the build carries the Supabase defines (`SUPABASE_URL`, `SUPABASE_ANON_KEY`) the way `deploy.sh` does.
+- [ ] Smoke-test the app in a browser: the build compiling says nothing about whether the screens work.
+
+### Slice 2 — Auth in a browser
+
+- [ ] Allow-list the web origin in Supabase's redirect URLs.
+- [ ] Verify `/login-callback` completes in a browser (it already exists; route it to `/`).
+- [ ] Decide session storage: `sessionStorage` (closing the tab logs you out — better on a shared machine) vs
+      `localStorage` (convenient, survives restarts).
+- [ ] Enable 2FA (Supabase TOTP) for owners — the mitigation for remembered logins.
+- [ ] Lock page: cover the UI and require re-auth; add an **idle timeout** and lock on tab-hidden. Be clear it is a
+      soft, client-side lock — it stops someone at an unattended laptop, not a determined attacker.
+- [ ] Confirm `BiometricLockGate` is not expected to do anything on web (`lib/services/biometric_lock_service.dart`
+      returns `false` there).
+
+### Slice 3 — Executor surface on web (read-mostly)
+
+- [ ] Confirm the executor landing experience in a browser.
+- [ ] Hide edit affordances for executors (or make the whole web surface read-only).
+- [x] Checklist is **already read/write for executors** — `supabase/migrations/0002_allow_executor_checklist_toggle.sql`
+      grants UPDATE to both roles (it calls `get_allowed_estate_ids()` with no role filter), and
+      `lib/views/widgets/checklist_section.dart` deliberately leaves the tick target live for everyone. Only
+      add / rename / delete are owner-only. No change needed.
+- [ ] Decide whether the **web** portal keeps that, or is stricter. Note the enforcement difference: hiding the tick in
+      the browser is client-side only (executors still hold UPDATE and could write via the API), whereas revoking it in
+      RLS would remove it on mobile too.
+
+### Slice 4 — Attachments on web
+
+- [ ] Read, download and print attachments in the browser.
+- [ ] Check the signed-URL flow and CORS on the R2 functions in `supabase/functions/`.
+- [ ] Watch the 50 MB upload cap (`supabase/migrations/0034_set_video_limit_to_50mb.sql`).
+
+### Slice 6 — Uploads on web
+
+- [ ] `file_picker` / `image_picker` return bytes rather than paths on web — the branch already exists in
+      `attachments_section.dart`, so this is mostly verification.
+- [ ] No on-device video compression on web (that path is deliberately device-side); decide whether it matters.
+
+### Slice 7 — Payments
+
+- [ ] Decide the shape before building: IAP inside the app only, or Stripe on web. Guideline 3.1.1 governs whether a
+      web purchase may unlock inside the iOS app, and 3.1.3(b) is the multi-platform rule that applies.
+
+---
+
+## Phase 5 — Ship the revised app to the Play Store and the App Store
+
+Phase 1 adds a whole new page, so this is not a silent update: the new screen has to be described
+for a reviewer, the data-safety / App-Privacy answers re-checked against financial data, and a
+fresh build put through review on both stores.
+
+- [ ] Bump `version` in `pubspec.yaml` (currently `1.0.1+55`) — the `+N` build number has to increase
+      for both stores, and the marketing version should move if the modeller is to be called out.
+- [ ] Populate the demo account's estate with an IHT plan, so the new page has content a reviewer can
+      see, and confirm it is reachable (home dashboard → IHT Modeller).
+- [x] Update `testing/app_store_review_notes.md` with a short IHT Modeller paragraph — done: it is an
+      estimate rather than advice, the April 2027 rules and the s.567B apportionment are still
+      provisional, and the modeller is free and ungated.
+- [ ] **App Privacy (App Store Connect):** declare **Financial Info → Other Financial Info** if it is
+      not already declared — the plan holds assets, liabilities, gifts and pension values, which is
+      squarely "other financial information". Linked to the user; **not** used for tracking. The
+      paste-ready row is in `testing/app_store_review_notes.md` §6.1.
+- [ ] **Play Console → Data safety:** the same data type, **Financial info → Other financial info** —
+      collected, not shared, encrypted in transit, deletable in-app via "Delete my account". The
+      paste-ready row is in `testing/app_store_review_notes.md` §6.2.
+- [ ] Confirm the still-outstanding Sentry declaration (Crash Data / Diagnostics) is in **both** forms,
+      and that the [privacy policy](https://undercroftvault.com/privacy) names Sentry. The policy's
+      "your vault data" clause already covers the plan, but naming financial figures reads better.
+- [ ] Android: build the signed App Bundle (`android/RELEASE_SIGNING.md`; key from
+      `android/key.properties`), upload to Play Console, staged rollout.
+- [ ] iOS: archive and upload to App Store Connect, then submit for review.
+- [ ] Content / age rating: **unchanged** — the IHT page adds no new content, interaction or
+      permission.
+- [ ] Check the store listing copy and screenshots still describe what the app does, and add the
+      modeller to the description if there is room.
+- [ ] Confirm no new permissions are declared (`ios/Runner/Info.plist`, `AndroidManifest.xml`) — there
+      should be none.
+
+---
+
+## Platform hardening (do alongside, not as a separate project)
+
+- [ ] Replace unconditional `import 'dart:io';` with conditional imports where the file has a web path. Note: this
+      **compiles** fine for web today — the risk is a runtime `UnsupportedError` from `Platform.isXYZ`, not a build
+      failure.
+- [ ] Audit the existing `kIsWeb` guards for the code paths nothing has exercised yet.
+
+---
+
+## Open decisions
+
+- [ ] IHT plan visibility: owner-only, or shared with executors?
+- [ ] Whether the web portal mirrors the app (executors can tick the checklist) or is strictly read-only — and if
+      strictly, whether that is honest, given enforcement would be client-side only.
+- [ ] Session storage policy on web.
+- [ ] Payments: IAP only, or Stripe on web too.
+- [ ] Who maintains the rules — the April 2027 regime and the still-provisional s.567B apportionment both need an
+      owner.
