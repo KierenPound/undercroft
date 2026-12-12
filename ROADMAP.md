@@ -80,11 +80,10 @@ relief/owner/single-person suites). This phase moves it into the app so it persi
 
 - [x] Deployment: `site/` publishes **automatically via Cloudflare on push** — no workflow or manual
       `wrangler pages deploy` needed. A push to the branch is the deploy.
-- [x] Confirm `site/iht-dashboard.html` is reachable at the intended URL — `https://undercroftvault.com/iht-dashboard.html`
-      (and the extensionless `/iht-dashboard`) both answer 200.
-      — **no longer true, re-checked 2026-12-13.** Only the extensionless `/iht-dashboard` serves the page now;
-      `/iht-dashboard.html` and every other `site/` page fall through to the app's catch-all. See
-      *The hostnames are not separated yet* under Phase 4 Slice 1.
+- [x] Confirm `site/iht-dashboard.html` is reachable at the intended URL — `https://undercroftvault.com/iht-dashboard`
+      answers 200 with the 45,609-byte planner; `/iht-dashboard.html` answers **308**, Cloudflare Pages' clean-URL
+      redirect to the extensionless path. (Between the app deploy earlier on 2026-12-13 and the hostname fix, this
+      page was only reachable from stale edge cache — see *Separate the hostnames* under Phase 4 Slice 1.)
 - [x] **Import/Export already exists** on the page (Export JSON / Import JSON, plus `localStorage` autosave) — verified
       both round-trip against the shared document format from Phase 1. This caught a real drift: the app had moved the
       pension election onto each pot (`IhtAsset.toBeneficiaries`), while the page still had one global
@@ -144,8 +143,8 @@ remaining slices, in order:
 - [x] Decide the hostname — `app.undercroftvault.com`, as a custom domain on the app's Pages project. A
       subdomain rather than a path, so the Flutter build needs no `--base-href` and the site and the app deploy
       independently.
-- [ ] **The hostnames are not separated yet, and `undercroftvault.com` serves the app.** Re-checked 2026-12-13
-      against the Cloudflare dashboard, which explains it:
+- [x] **Separate the hostnames, so the site answers on `undercroftvault.com` and the app on its own subdomain.**
+      Found and fixed 2026-12-13. The diagnosis, from the Cloudflare dashboard:
   * The Pages project is named **`undercroft`** (`undercroft-7fv.pages.dev` plus three custom domains) and it is
     **Git-connected to `KierenPound/undercroft`** — production branch `main`, automatic deployments on, build output
     directory **`site`**. So the site already publishes itself on every push; a `site/**` workflow is *not* wanted,
@@ -167,18 +166,28 @@ remaining slices, in order:
     deployment file list before assuming it will disappear by itself. It is not needed by the app either way —
     `lib/main.dart`'s `GoRouter` uses Flutter's default hash strategy (there is no `usePathUrlStrategy()` call), so
     routes live after `/#/` and never reach the server.
-  * Fix, all in the dashboard: `undercroft` stays the **site** project and keeps `undercroftvault.com`; the app
-    moves to its **own** new project (e.g. `undercroft-app`) with `app.undercroftvault.com` as its custom domain;
-    `CLOUDFLARE_PAGES_PROJECT` is then set to that new name. Purge the edge cache, or those three stale pages keep
-    answering for up to seven days.
+  * Done, all in the dashboard: `undercroft` stayed the **site** project and kept `undercroftvault.com`; the app was
+    moved to a **new** project, `undercroft-app`, with `app.undercroftvault.com` as its custom domain;
+    `CLOUDFLARE_PAGES_PROJECT` was set to that name; and the edge cache was purged. Verified afterwards:
+    `undercroftvault.com/` is 37,376 bytes of the marketing homepage, `app.undercroftvault.com/` is the 2,078-byte
+    Flutter shell with a 5,128,638-byte `main.dart.js`, and `/iht-dashboard`, `/privacy` and `/support` are all back
+    to real site pages.
+  * `CLOUDFLARE_PAGES_PROJECT` had to be a repository **variable**, not a secret: `vars.*` and `secrets.*` are disjoint
+    namespaces, so the first re-run after the split failed at the guard step because the name had been created under
+    *Secrets*. The guard behaved correctly — it stopped the job before wrangler ran, so nothing was overwritten.
+  * One thing the fix did **not** change: an unknown path on the site still returns **200 + the marketing homepage**
+    (`/nonsense-abc-123` is byte-identical to `/`) rather than a 404. That catch-all belongs to the `undercroft`
+    project and predates today. It is cosmetic, but it means a broken link is not obviously broken.
 - [x] Confirm the build carries the Supabase defines (`SUPABASE_URL`, `SUPABASE_ANON_KEY`) the way `deploy.sh` does.
       Confirmed against the deployed bundle: `main.dart.js` at `app.undercroftvault.com` contains
       `https://mpsygpgaakdtlgjzmbtr.supabase.co` and the `sb_publishable_...` anon key, so both `--dart-define` flags
       reached the build.
-- [ ] Smoke-test the app in a browser: the build compiling says nothing about whether the screens work. The assets
-      are being served (`main.dart.js`, `flutter_bootstrap.js` and `flutter.js` all return 200), but no one has yet
-      looked at the rendered screens. Sign-in will not work until Slice 2 (the app's redirect URL is the
-      `com.kierenpound.undercroft://` scheme, which a browser cannot follow).
+- [ ] Smoke-test the app in a browser at `https://app.undercroftvault.com/`: the build compiling says nothing about
+      whether the screens work. The deployment is live and the assets are served (`/` is the 2,078-byte shell,
+      `main.dart.js` is 5,128,638 bytes, and `manifest.json` / `flutter_bootstrap.js` / `flutter.js` all return 200),
+      but no one has yet looked at the rendered screens. Expect the shell and its `/#/…` routes to load; **sign-in
+      will not work until Slice 2**, because the app's redirect URL is the `com.kierenpound.undercroft://` scheme,
+      which a browser cannot follow.
 
 ### Slice 2 — Auth in a browser
 
