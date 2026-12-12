@@ -17,13 +17,15 @@
 #   Secret    CLOUDFLARE_ACCOUNT_ID      already set
 #   Secret    SUPABASE_URL               the project URL
 #   Secret    SUPABASE_ANON_KEY          the publishable (anon) key
-#   Variable  CLOUDFLARE_PAGES_PROJECT   optional; overrides the project name
-#   Domain    app.undercroftvault.com    add as a custom domain to the project
+#   Variable  CLOUDFLARE_PAGES_PROJECT   REQUIRED - the Pages project that hosts the app
+#   Domain    app.undercroftvault.com    the app's own hostname
 #
-# The Pages project is named `undercroft`. `wrangler pages deploy` will create a
-# project that does not exist, so if the project in the Cloudflare dashboard is
-# named something else, set CLOUDFLARE_PAGES_PROJECT to that name - otherwise a
-# second, stray project gets created.
+# CLOUDFLARE_PAGES_PROJECT is deliberately not defaulted. `wrangler pages deploy`
+# creates a project that does not exist, so a guessed name would either leave a
+# stray project behind or - worse - deploy the app over an unrelated live site.
+# `undercroft.pages.dev` already belongs to a different product, so the name
+# cannot be inferred from the repository. If the variable is unset the job stops
+# before wrangler runs.
 
 name: Deploy web app
 
@@ -74,9 +76,19 @@ jobs:
           --dart-define=SUPABASE_URL="${{ secrets.SUPABASE_URL }}"
           --dart-define=SUPABASE_ANON_KEY="${{ secrets.SUPABASE_ANON_KEY }}"
 
+      - name: Check the Pages project is set
+        env:
+          PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
+        run: |
+          if [ -z "$PAGES_PROJECT" ]; then
+            echo "::error::Repository variable CLOUDFLARE_PAGES_PROJECT is not set. It is deliberately not defaulted: wrangler would create a stray project, or deploy the app over another live site."
+            exit 1
+          fi
+          echo "Deploying the app to Pages project: $PAGES_PROJECT"
+
       - name: Deploy to Cloudflare Pages
         run: npx --yes wrangler pages deploy build/web --project-name="$PAGES_PROJECT" --branch="$GITHUB_REF_NAME"
         env:
-          PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT || 'undercroft' }}
+          PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

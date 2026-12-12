@@ -82,6 +82,9 @@ relief/owner/single-person suites). This phase moves it into the app so it persi
       `wrangler pages deploy` needed. A push to the branch is the deploy.
 - [x] Confirm `site/iht-dashboard.html` is reachable at the intended URL — `https://undercroftvault.com/iht-dashboard.html`
       (and the extensionless `/iht-dashboard`) both answer 200.
+      — **no longer true, re-checked 2026-12-13.** Only the extensionless `/iht-dashboard` serves the page now;
+      `/iht-dashboard.html` and every other `site/` page fall through to the app's catch-all. See
+      *The hostnames are not separated yet* under Phase 4 Slice 1.
 - [x] **Import/Export already exists** on the page (Export JSON / Import JSON, plus `localStorage` autosave) — verified
       both round-trip against the shared document format from Phase 1. This caught a real drift: the app had moved the
       pension election onto each pot (`IhtAsset.toBeneficiaries`), while the page still had one global
@@ -130,18 +133,52 @@ remaining slices, in order:
 ### Slice 1 — Web plumbing
 
 - [x] Add a deploy workflow for `build/web` (Pages project + `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`) —
-      `.github/workflows/deploy-web.yml`, mirroring the energy-dashboard job. The Pages project is `undercroft`, with
-      the repository variable `CLOUDFLARE_PAGES_PROJECT` overriding it if the dashboard name differs — because
-      `wrangler pages deploy --project-name` creates a project that does not exist, so a wrong name means a stray
-      project. It also needs `SUPABASE_URL` / `SUPABASE_ANON_KEY` as repository secrets (confirmed **not** yet set:
-      GitHub currently has only the two Cloudflare ones), since `supabase_config.json` is gitignored.
-- [x] Decide the hostname — `app.undercroftvault.com`, as a custom domain on the `undercroft` Pages project. A
+      `.github/workflows/deploy-web.yml`, mirroring the energy-dashboard job. The Pages project is named by the
+      repository variable `CLOUDFLARE_PAGES_PROJECT`, which is **required and deliberately not defaulted**, because a
+      wrong guess is silent: `wrangler pages deploy --project-name` creates a project that does not exist, and on
+      2026-12-13 the old `|| 'undercroft'` default turned out to be exactly the wrong guess — `undercroft` is the
+      **site's** Pages project, so the app was deployed on top of the marketing site (see the hostname item below).
+      It also needs `SUPABASE_URL` / `SUPABASE_ANON_KEY` as repository secrets, since `supabase_config.json` is
+      gitignored — both **are** set: the bundle the workflow built at `ab7564d` contains
+      `https://mpsygpgaakdtlgjzmbtr.supabase.co` and the `sb_publishable_…` anon key.
+- [x] Decide the hostname — `app.undercroftvault.com`, as a custom domain on the app's Pages project. A
       subdomain rather than a path, so the Flutter build needs no `--base-href` and the site and the app deploy
       independently.
-- [ ] Confirm the build carries the Supabase defines (`SUPABASE_URL`, `SUPABASE_ANON_KEY`) the way `deploy.sh` does.
-      Statically confirmed — `lib/services/supabase_service.dart` reads both with `String.fromEnvironment` and the
-      workflow passes the same `--dart-define` flags — but not yet proven by a real web build.
-- [ ] Smoke-test the app in a browser: the build compiling says nothing about whether the screens work.
+- [ ] **The hostnames are not separated yet, and `undercroftvault.com` serves the app.** Re-checked 2026-12-13
+      against the Cloudflare dashboard, which explains it:
+  * The Pages project is named **`undercroft`** (`undercroft-7fv.pages.dev` plus three custom domains) and it is
+    **Git-connected to `KierenPound/undercroft`** — production branch `main`, automatic deployments on, build output
+    directory **`site`**. So the site already publishes itself on every push; a `site/**` workflow is *not* wanted,
+    and would only put a second publisher on the same project.
+  * The app is in that same project because `CLOUDFLARE_PAGES_PROJECT` was unset and the old `|| 'undercroft'`
+    default picked the site's project. Both publishers write a **production** deployment on `main`, and a Pages
+    deployment replaces the whole site, so each one erases the other. The workflow ran on the push of `ab7564d`
+    (2 h before this check) and the app won: `/` is 1,921 bytes, which is HEAD's `web/index.html` (1,938 bytes) with
+    the 18-character `$FLUTTER_BASE_HREF` replaced by `/`, and `/manifest.json` is 916 bytes, matching
+    `web/manifest.json` at HEAD exactly. `undercroftvault.com/`, `app.undercroftvault.com/` and
+    `undercroft-7fv.pages.dev/` are all byte-identical (SHA-256 `19d04a2e…cdfe`).
+  * `/privacy`, `/iht-dashboard` and `/undercroft_demo` still look right only because they are **stale edge-cache
+    copies** from before that push — `age: 105824` seconds (≈ 29 h) against a 7-day `s-maxage`, with
+    `x-robots-tag: noindex`; adding `?cb=1` returns the app shell, so the files are not in the deployment. Everything
+    else returns **200 + the app shell**: `/support`, `/terms`, `/energy-dashboard`, `/octopus-usage`, every `*.html`
+    URL, every `site/assets/` image, and any nonsense path.
+  * Where that catch-all is defined is **not visible from the repository**: no `_redirects` has ever been tracked,
+    and `web/` holds only `index.html`, `manifest.json`, `favicon.png` and `icons/`. Look in the project's latest
+    deployment file list before assuming it will disappear by itself. It is not needed by the app either way —
+    `lib/main.dart`'s `GoRouter` uses Flutter's default hash strategy (there is no `usePathUrlStrategy()` call), so
+    routes live after `/#/` and never reach the server.
+  * Fix, all in the dashboard: `undercroft` stays the **site** project and keeps `undercroftvault.com`; the app
+    moves to its **own** new project (e.g. `undercroft-app`) with `app.undercroftvault.com` as its custom domain;
+    `CLOUDFLARE_PAGES_PROJECT` is then set to that new name. Purge the edge cache, or those three stale pages keep
+    answering for up to seven days.
+- [x] Confirm the build carries the Supabase defines (`SUPABASE_URL`, `SUPABASE_ANON_KEY`) the way `deploy.sh` does.
+      Confirmed against the deployed bundle: `main.dart.js` at `app.undercroftvault.com` contains
+      `https://mpsygpgaakdtlgjzmbtr.supabase.co` and the `sb_publishable_...` anon key, so both `--dart-define` flags
+      reached the build.
+- [ ] Smoke-test the app in a browser: the build compiling says nothing about whether the screens work. The assets
+      are being served (`main.dart.js`, `flutter_bootstrap.js` and `flutter.js` all return 200), but no one has yet
+      looked at the rendered screens. Sign-in will not work until Slice 2 (the app's redirect URL is the
+      `com.kierenpound.undercroft://` scheme, which a browser cannot follow).
 
 ### Slice 2 — Auth in a browser
 
