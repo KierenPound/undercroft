@@ -201,6 +201,10 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        // How to use it, folded away. An open explanation on top would push the
+        // outcome, and the ages under it, past the first screen.
+        const _IntroCard(),
+        const SizedBox(height: 16),
         // The answer first, then who it is about. Everything that feeds the
         // answer sits below, folded away, so the page opens on the outcome.
         _OutcomeCard(
@@ -213,6 +217,14 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
         ),
         const SizedBox(height: 16),
         _PeopleCard(
+          plan: plan,
+          onChanged: _edited,
+          onStructureChanged: () => setState(() {}),
+        ),
+        const SizedBox(height: 16),
+        // The pots live here rather than inside the owners card, so that card
+        // stays short enough for the ages to be edited beside the outcome.
+        _PensionsCard(
           plan: plan,
           onChanged: _edited,
           onStructureChanged: () => setState(() {}),
@@ -269,8 +281,6 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
           onChanged: _edited,
           onStructureChanged: () => setState(() {}),
         ),
-        const SizedBox(height: 16),
-        const _Disclaimer(),
         const SizedBox(height: 8),
       ],
     );
@@ -329,54 +339,123 @@ class _SaveChip extends StatelessWidget {
   }
 }
 
-class _Disclaimer extends StatelessWidget {
-  const _Disclaimer();
+/// How to use the page, and the caveats that go with it. Sits at the very top.
+///
+/// Folded away by default, because the outcome and the owners sit directly
+/// beneath it: an open explanation between them and the top of the screen would
+/// push the ages past the fold, which is the one thing this page is arranged to
+/// avoid. The subtitle still carries the standing caveat, so it reads even shut.
+class _IntroCard extends StatelessWidget {
+  const _IntroCard();
+
+  static const List<(String, String)> _steps = [
+    (
+      'Name the owners',
+      'with their dates of birth and the age each is expected to die. The '
+          'outcome follows as you type, and the age at death is the figure to '
+          'try out — change it and watch the tax move.'
+    ),
+    (
+      'Add what the estate holds',
+      '— homes, cars and savings, and each person\'s pension pots. A pot is '
+          'either paid to the beneficiaries at its owner\'s death, or passes to '
+          'a spouse and comes out at the second death.'
+    ),
+    (
+      'Add gifts and debts',
+      '— anything given away in the seven years before a death, and mortgages '
+          'or other liabilities, which come straight off the estate.'
+    ),
+    (
+      'Look at each death in turn',
+      'with the First death and Second death buttons on the outcome above.'
+    ),
+    (
+      'Check the assumptions',
+      'at the foot of the page: the bands, the rates, and whether everything '
+          'passes to a surviving spouse. The defaults are the April 2027 '
+          'figures.'
+    ),
+  ];
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppPalette.of(context).cardSurface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.calculate_outlined, size: 20, color: scheme.onSurfaceVariant),
-              const SizedBox(width: 8),
-              Text(
-                'Estimates only — not advice',
+    final palette = AppPalette.of(context);
+    return _SectionCard(
+      title: 'How to use this',
+      subtitle: 'Estimates only, not advice — tap for the steps',
+      children: [
+        for (final (lead, body) in _steps)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 9),
+            child: Text.rich(
+              TextSpan(
                 style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurface,
+                  fontSize: 13.5,
+                  height: 1.45,
+                  color: scheme.onSurface.withValues(alpha: 0.85),
                 ),
+                children: [
+                  TextSpan(
+                    text: '$lead ',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                  TextSpan(text: body),
+                ],
               ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'This models inheritance tax for a death on or after 6 April 2027, '
-            'when unused pension pots start counting towards the estate. The '
-            'figures are a working estimate to help you plan, not a tax return '
-            'and not professional advice. Where a pension has already borne '
-            'inheritance tax, the income-tax relief on it is apportioned by the '
-            'pension\'s share of the estate — a method that is still provisional, '
-            'so treat that line as an estimate. Speak to a solicitor or an '
-            'adviser before relying on any of it.',
-            style: TextStyle(
-              fontSize: 13.5,
-              height: 1.45,
-              color: scheme.onSurface.withValues(alpha: 0.8),
             ),
           ),
-        ],
-      ),
+        Text(
+          'Everything is saved to this estate as you type — there is nothing to '
+          'press.',
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: palette.accent,
+          ),
+        ),
+        const SizedBox(height: 16),
+        Divider(height: 1, color: scheme.outlineVariant),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Icon(
+              Icons.calculate_outlined,
+              size: 20,
+              color: scheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'Estimates only — not advice',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: scheme.onSurface,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'This models inheritance tax for a death on or after 6 April 2027, '
+          'when unused pension pots start counting towards the estate. The '
+          'figures are a working estimate to help you plan, not a tax return '
+          'and not professional advice. Where a pension has already borne '
+          'inheritance tax, the income-tax relief on it is apportioned by the '
+          'pension\'s share of the estate — a method that is still provisional, '
+          'so treat that line as an estimate. Speak to a solicitor or an '
+          'adviser before relying on any of it.',
+          style: TextStyle(
+            fontSize: 13.5,
+            height: 1.45,
+            color: scheme.onSurface.withValues(alpha: 0.8),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -508,6 +587,11 @@ class _PlanField extends StatefulWidget {
   final bool styleAsMoney;
   final bool showDatePicker;
 
+  /// Tightens the field so three of them can share one phone row: less padding,
+  /// a smaller value, and a narrower date-picker button. Used by the owners row,
+  /// where the name, date of birth and age sit side by side.
+  final bool compact;
+
   const _PlanField({
     this.label,
     required this.hint,
@@ -516,6 +600,7 @@ class _PlanField extends StatefulWidget {
     this.numeric = false,
     this.styleAsMoney = false,
     this.showDatePicker = false,
+    this.compact = false,
   });
 
   @override
@@ -643,7 +728,7 @@ class _PlanFieldState extends State<_PlanField> {
               ? const TextInputType.numberWithOptions(decimal: true)
               : TextInputType.text,
           style: TextStyle(
-            fontSize: 15,
+            fontSize: widget.compact ? 14 : 15,
             fontWeight: FontWeight.w600,
             color: widget.styleAsMoney ? AppPalette.of(context).accent : scheme.onSurface,
           ),
@@ -652,13 +737,22 @@ class _PlanFieldState extends State<_PlanField> {
             prefixText: widget.styleAsMoney ? '£' : null,
             isDense: true,
             border: const OutlineInputBorder(),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: widget.compact ? 8 : 10,
+              vertical: widget.compact ? 10 : 12,
+            ),
             suffixIcon: widget.showDatePicker
                 ? IconButton(
                     icon: const Icon(Icons.calendar_today_outlined, size: 17),
                     tooltip: 'Pick a date',
+                    padding: widget.compact ? EdgeInsets.zero : null,
+                    visualDensity:
+                        widget.compact ? VisualDensity.compact : null,
                     onPressed: _pickDate,
                   )
+                : null,
+            suffixIconConstraints: widget.compact
+                ? const BoxConstraints(minWidth: 34, minHeight: 34)
                 : null,
           ),
         ),
@@ -749,7 +843,6 @@ class _OwnerBlock extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final deathDate = IhtCalculator.deathDateFor(owner);
     final ageNow = IhtCalculator.ageFromDateOfBirth(owner.dateOfBirth);
-    final pensionTotal = owner.pensionTotal;
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -761,32 +854,30 @@ class _OwnerBlock extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: _PlanField(
-                  label: 'Name',
-                  hint: 'Full name',
-                  value: owner.name,
-                  onChanged: (text) => owner.name = text,
-                ),
-              ),
-              IconButton(
-                tooltip: 'Remove this owner',
-                icon: const Icon(Icons.remove_circle_outline, size: 20),
-                onPressed: onRemove,
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
+          // Name, birth and death age on one row. The owners summary above already
+          // carries each full name, so a first name is enough here and the row
+          // stops the card running long at phone width.
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
+                flex: 3,
+                child: _PlanField(
+                  label: 'Name',
+                  hint: 'First name',
+                  value: owner.name,
+                  compact: true,
+                  onChanged: (text) => owner.name = text,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 5,
                 child: _PlanField(
                   label: 'Date of birth',
                   hint: 'dd/mm/yyyy',
                   value: owner.dateOfBirth,
+                  compact: true,
                   showDatePicker: true,
                   onChanged: (iso) {
                     owner.dateOfBirth = iso;
@@ -794,12 +885,14 @@ class _OwnerBlock extends StatelessWidget {
                   },
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
+                flex: 2,
                 child: _PlanField(
                   label: 'Age at death',
-                  hint: 'e.g. 82',
+                  hint: 'Age',
                   value: owner.ageAtDeath,
+                  compact: true,
                   numeric: true,
                   onChanged: (text) {
                     owner.ageAtDeath = ihtToAmount(text);
@@ -810,69 +903,157 @@ class _OwnerBlock extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Builder(
-            builder: (context) {
-              final parts = <String>[
-                if (ageNow != null) 'Aged $ageNow now',
-                if (deathDate != null)
-                  'Death ${deathDate.day.toString().padLeft(2, '0')}/'
-                      '${deathDate.month.toString().padLeft(2, '0')}/'
-                      '${deathDate.year}',
-              ];
-              return Text(
-                parts.isEmpty
-                    ? 'Enter a date of birth and an age at death to date this death.'
-                    : parts.join(' · '),
-                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-              );
-            },
-          ),
-          const SizedBox(height: 14),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Pensions',
+              Expanded(
+                child: Builder(
+                  builder: (context) {
+                    final parts = <String>[
+                      if (ageNow != null) 'Aged $ageNow now',
+                      if (deathDate != null)
+                        'Death ${deathDate.day.toString().padLeft(2, '0')}/'
+                            '${deathDate.month.toString().padLeft(2, '0')}/'
+                            '${deathDate.year}',
+                    ];
+                    return Text(
+                      parts.isEmpty
+                          ? 'Enter a date of birth and an age at death to date this death.'
+                          : parts.join(' · '),
+                      style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                    );
+                  },
+                ),
+              ),
+              IconButton(
+                tooltip: 'Remove this owner',
+                icon: const Icon(Icons.remove_circle_outline, size: 20),
+                visualDensity: VisualDensity.compact,
+                onPressed: onRemove,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The pension pots, grouped by owner and kept out of the owners card.
+///
+/// Each pot carries its own election — paid to the beneficiaries at its owner's
+/// death, or passed to a spouse and drawn at the second death — so one owner's
+/// pots can be split, and the owners card above stays short.
+class _PensionsCard extends StatelessWidget {
+  final IhtPlan plan;
+  final VoidCallback onChanged;
+  final VoidCallback onStructureChanged;
+
+  const _PensionsCard({
+    required this.plan,
+    required this.onChanged,
+    required this.onStructureChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final count = plan.owners.fold<int>(0, (sum, o) => sum + o.pensions.length);
+    final total = plan.owners.fold<double>(0, (sum, o) => sum + o.pensionTotal);
+
+    return _SectionCard(
+      title: 'Pensions',
+      subtitle: 'Each pot is paid out at its owner\'s death, or passes to a spouse',
+      summary: '$count pot${count == 1 ? '' : 's'} · ${ihtGbp(total)}',
+      children: [
+        if (plan.owners.isEmpty)
+          Text(
+            'Add an owner first — every pension pot belongs to one of them.',
+            style: TextStyle(fontSize: 13.5, color: scheme.onSurfaceVariant),
+          ),
+        for (var i = 0; i < plan.owners.length; i++) ...[
+          if (i > 0) const SizedBox(height: 18),
+          _OwnerPensions(
+            key: ValueKey(plan.owners[i].id),
+            owner: plan.owners[i],
+            index: i,
+            onChanged: onChanged,
+            onStructureChanged: onStructureChanged,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// One owner's pots, under a heading carrying their name.
+class _OwnerPensions extends StatelessWidget {
+  final IhtOwner owner;
+  final int index;
+  final VoidCallback onChanged;
+  final VoidCallback onStructureChanged;
+
+  const _OwnerPensions({
+    super.key,
+    required this.owner,
+    required this.index,
+    required this.onChanged,
+    required this.onStructureChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final name = owner.name.trim();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                name.isEmpty ? 'Owner ${index + 1}' : name,
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: 14,
                   fontWeight: FontWeight.w700,
                   color: scheme.onSurface,
                 ),
               ),
-              const SizedBox(width: 8),
-              Text(
-                '${owner.pensions.length} pot${owner.pensions.length == 1 ? '' : 's'}'
-                ' · ${ihtGbp(pensionTotal)}',
-                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          for (var i = 0; i < owner.pensions.length; i++) ...[
-            if (i > 0) const SizedBox(height: 8),
-            _AssetRow(
-              key: ValueKey(owner.pensions[i].id),
-              asset: owner.pensions[i],
-              nameHint: 'e.g. workplace SIPP',
-              showBeneficiaryToggle: true,
-              onChanged: onChanged,
-              onRemove: () {
-                owner.pensions.removeAt(i);
-                onStructureChanged();
-              },
+            ),
+            Text(
+              '${owner.pensions.length} pot${owner.pensions.length == 1 ? '' : 's'}'
+              ' · ${ihtGbp(owner.pensionTotal)}',
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),
           ],
-          if (owner.pensions.isEmpty)
-            Text(
-              'No pension pots yet.',
-              style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
-            ),
-          const SizedBox(height: 8),
-          _AddButton(
-            label: 'Add a pension pot',
-            onPressed: () => _addRow(owner.pensions, onStructureChanged),
+        ),
+        const SizedBox(height: 8),
+        for (var i = 0; i < owner.pensions.length; i++) ...[
+          if (i > 0) const SizedBox(height: 8),
+          _AssetRow(
+            key: ValueKey(owner.pensions[i].id),
+            asset: owner.pensions[i],
+            nameHint: 'e.g. workplace SIPP',
+            showBeneficiaryToggle: true,
+            onChanged: onChanged,
+            onRemove: () {
+              owner.pensions.removeAt(i);
+              onStructureChanged();
+            },
           ),
         ],
-      ),
+        if (owner.pensions.isEmpty)
+          Text(
+            'No pension pots yet.',
+            style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+          ),
+        const SizedBox(height: 8),
+        _AddButton(
+          label: 'Add a pension pot',
+          onPressed: () => _addRow(owner.pensions, onStructureChanged),
+        ),
+      ],
     );
   }
 }
