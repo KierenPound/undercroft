@@ -68,6 +68,9 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
       // A plan that has never been saved has no names in it yet, and the estate
       // already knows who its owners are from `about_you`, so start from those.
       if (plan.updatedAt == null) await _seedOwnerNames(plan);
+      // A plan saved before the owners list showed first names holds full ones;
+      // cut them back once, and the write below makes that stick.
+      final trimmed = _trimOwnerNames(plan);
       if (!mounted) return;
       setState(() {
         _repository = repository;
@@ -77,9 +80,9 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
         // nothing to say "saved" about yet.
         _saveState = plan.updatedAt == null ? _SaveState.saving : _SaveState.saved;
       });
-      // A brand-new plan has no row yet, so give it one straight away rather
-      // than waiting for the first edit.
-      if (plan.updatedAt == null && estateId.isNotEmpty) _write();
+      // A brand-new plan has no row yet, and a trimmed one has just changed, so
+      // give it one now rather than waiting for the first edit.
+      if ((plan.updatedAt == null || trimmed) && estateId.isNotEmpty) _write();
     } catch (_) {
       if (!mounted) return;
       setState(() => _plan = IhtPlan.fresh());
@@ -91,12 +94,30 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
   /// Only ever called for a plan that has never been saved, so it can only fill
   /// a blank; a plan already in the database keeps whatever it holds. A failed
   /// lookup is left silent — the names are editable, so the worst case is
-  /// typing what would have been filled in.
+  /// typing what would have been filled in. The record holds a full name; only
+  /// its first name goes in.
   Future<void> _seedOwnerNames(IhtPlan plan) async {
     try {
       final records = await ref.read(aboutYouListProvider.future);
-      ihtSeedOwnerNames(plan, records.map((record) => record.fullName).toList());
+      ihtSeedOwnerNames(
+        plan,
+        records.map((record) => _firstName(record.fullName)).toList(),
+      );
     } catch (_) {}
+  }
+
+  /// Cuts any full names in [plan] back to first names. True if anything moved,
+  /// which is the caller's signal that the plan needs writing back.
+  bool _trimOwnerNames(IhtPlan plan) {
+    var changed = false;
+    for (final owner in plan.owners) {
+      final first = _firstName(owner.name);
+      if (first != owner.name) {
+        owner.name = first;
+        changed = true;
+      }
+    }
+    return changed;
   }
 
   /// Every edit lands here. The row that made the change has already written it
@@ -104,7 +125,9 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
   /// a request per keystroke.
   void _scheduleSave() {
     _debounce?.cancel();
-    if (mounted) setState(() => _saveState = _SaveState.saving);
+    // Recorded rather than shown — it is what tells `dispose()` that a write is
+    // still owed when the page is left mid-edit.
+    _saveState = _SaveState.saving;
     _debounce = Timer(const Duration(milliseconds: 700), _write);
   }
 
@@ -138,10 +161,10 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Start a new plan?'),
+        title: const Text('Clear this model?'),
         content: const Text(
           'This clears every figure on the page. Anything you have already '
-          'saved to this estate is replaced by the blank plan.',
+          'saved to this estate is replaced by the blank model.',
         ),
         actions: [
           TextButton(
@@ -150,7 +173,7 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Start again', style: TextStyle(color: Colors.red)),
+            child: const Text('Clear it', style: TextStyle(color: Colors.red)),
           ),
         ],
       ),
@@ -172,17 +195,16 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
         backgroundColor: Theme.of(context).colorScheme.surface,
         surfaceTintColor: Colors.transparent,
         actions: [
-          if (plan != null) _SaveChip(state: _saveState),
-          const SizedBox(width: 8),
           PopupMenuButton<String>(
             tooltip: 'More',
             onSelected: (value) {
               if (value == 'new') unawaited(_newPlan());
             },
             itemBuilder: (context) => const [
-              PopupMenuItem(value: 'new', child: Text('Start a new plan')),
+              PopupMenuItem(value: 'new', child: Text('Clear this model')),
             ],
           ),
+          const SizedBox(width: 4),
         ],
       ),
       body: Container(
@@ -300,43 +322,16 @@ void _addRow(List<IhtAsset> assets, VoidCallback onStructureChanged) {
   onStructureChanged();
 }
 
-class _SaveChip extends StatelessWidget {
-  final _SaveState state;
-
-  const _SaveChip({required this.state});
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AppPalette.of(context);
-    final (label, icon) = switch (state) {
-      _SaveState.saving => ('Saving…', Icons.sync),
-      _SaveState.saved => ('Saved', Icons.cloud_done_outlined),
-      _SaveState.failed => ('Not saved', Icons.cloud_off),
-    };
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          icon,
-          size: 15,
-          color: state == _SaveState.failed
-              ? Colors.red
-              : palette.accent,
-        ),
-        const SizedBox(width: 5),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: state == _SaveState.failed
-                ? Colors.red
-                : Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ],
-    );
-  }
+/// The first name in [name], for a plan or an identity record holding a full
+/// one.
+///
+/// The owners list shows first names only: the full name is already on the
+/// estate's identity record, and a phone-width row cannot carry it alongside
+/// the two dates.
+String _firstName(String name) {
+  final trimmed = name.trim();
+  final space = trimmed.indexOf(' ');
+  return space == -1 ? trimmed : trimmed.substring(0, space);
 }
 
 /// How to use the page, and the caveats that go with it. Sits at the very top.
@@ -357,9 +352,10 @@ class _IntroCard extends StatelessWidget {
     ),
     (
       'Add what the estate holds',
-      '— homes, cars and savings, and each person\'s pension pots. A pot is '
-          'either paid to the beneficiaries at its owner\'s death, or passes to '
-          'a spouse and comes out at the second death.'
+      '— homes, cars and savings, and each person\'s pension pots. Every pot '
+          'under Pensions carries a switch: left on, the pot is paid to the '
+          'beneficiaries at its owner\'s death; switched off, it passes to the '
+          'spouse and comes out at the second death.'
     ),
     (
       'Add gifts and debts',
@@ -592,6 +588,12 @@ class _PlanField extends StatefulWidget {
   /// where the name, date of birth and age sit side by side.
   final bool compact;
 
+  /// One notch down again from [compact], for the value only. Used by the date
+  /// of birth, whose `dd/mm/yyyy` and calendar button are the longest things
+  /// sharing the owners row. The label stays the same size as its neighbours',
+  /// so the three fields keep squaring up with each other.
+  final bool small;
+
   const _PlanField({
     this.label,
     required this.hint,
@@ -601,6 +603,7 @@ class _PlanField extends StatefulWidget {
     this.styleAsMoney = false,
     this.showDatePicker = false,
     this.compact = false,
+    this.small = false,
   });
 
   @override
@@ -728,7 +731,7 @@ class _PlanFieldState extends State<_PlanField> {
               ? const TextInputType.numberWithOptions(decimal: true)
               : TextInputType.text,
           style: TextStyle(
-            fontSize: widget.compact ? 14 : 15,
+            fontSize: widget.small ? 13 : (widget.compact ? 14 : 15),
             fontWeight: FontWeight.w600,
             color: widget.styleAsMoney ? AppPalette.of(context).accent : scheme.onSurface,
           ),
@@ -738,7 +741,7 @@ class _PlanFieldState extends State<_PlanField> {
             isDense: true,
             border: const OutlineInputBorder(),
             contentPadding: EdgeInsets.symmetric(
-              horizontal: widget.compact ? 8 : 10,
+              horizontal: widget.small ? 6 : (widget.compact ? 8 : 10),
               vertical: widget.compact ? 10 : 12,
             ),
             suffixIcon: widget.showDatePicker
@@ -752,7 +755,7 @@ class _PlanFieldState extends State<_PlanField> {
                   )
                 : null,
             suffixIconConstraints: widget.compact
-                ? const BoxConstraints(minWidth: 34, minHeight: 34)
+                ? BoxConstraints(minWidth: widget.small ? 30 : 34, minHeight: 34)
                 : null,
           ),
         ),
@@ -774,31 +777,46 @@ class _PeopleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return _SectionCard(
       title: 'Owners',
       subtitle: 'Who the estate belongs to, and roughly when each dies',
       // Kept open below the Outcome, so the names and death ages are in view
       // alongside the figures they produced.
       collapsible: false,
-      summary: plan.owners.isEmpty
-          ? null
-          : plan.owners
-              .map((o) => o.name.trim().isEmpty ? '(unnamed)' : o.name.trim())
-              .join(' & '),
       children: [
-        for (var i = 0; i < plan.owners.length; i++) ...[
-          if (i > 0) const SizedBox(height: 16),
-          _OwnerBlock(
-            key: ValueKey(plan.owners[i].id),
-            owner: plan.owners[i],
-            onRemove: () {
-              plan.owners.removeAt(i);
-              onStructureChanged();
-            },
-            onChanged: onChanged,
-            onStructureChanged: onStructureChanged,
+        // Both owners sit in one box. They share the same three columns, so the
+        // column names are written once at the top of it rather than repeated
+        // in a box of its own per owner.
+        if (plan.owners.isNotEmpty)
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: scheme.surface.withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: scheme.outlineVariant),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const _OwnerHeaderRow(),
+                const SizedBox(height: 6),
+                for (var i = 0; i < plan.owners.length; i++) ...[
+                  if (i > 0)
+                    Divider(height: 20, color: scheme.outlineVariant),
+                  _OwnerBlock(
+                    key: ValueKey(plan.owners[i].id),
+                    owner: plan.owners[i],
+                    onRemove: () {
+                      plan.owners.removeAt(i);
+                      onStructureChanged();
+                    },
+                    onChanged: onChanged,
+                  ),
+                ],
+              ],
+            ),
           ),
-        ],
         if (plan.owners.isEmpty)
           Text(
             'No owners yet.',
@@ -824,114 +842,196 @@ class _PeopleCard extends StatelessWidget {
   }
 }
 
+/// The square one owner row's icon buttons occupy, at either end. Sized to the
+/// height of a field, so a button sits level with the boxes beside it.
+const double _ownerIconSize = 20;
+
+/// The three owner columns, laid out in one place so the header row and every
+/// owner row cannot drift apart: same flexes, same gaps, and the same reserved
+/// square at either end.
+///
+/// [leading] and [trailing] are what fill those squares — the info and remove
+/// buttons on an owner's row, and nothing on the header row.
+Widget _ownerColumns({
+  required Widget name,
+  required Widget dateOfBirth,
+  required Widget age,
+  Widget? leading,
+  Widget? trailing,
+}) {
+  return Row(
+    children: [
+      SizedBox(width: _ownerIconSize, child: leading),
+      const SizedBox(width: 4),
+      Expanded(flex: 4, child: name),
+      const SizedBox(width: 8),
+      Expanded(flex: 6, child: dateOfBirth),
+      const SizedBox(width: 8),
+      Expanded(flex: 2, child: age),
+      SizedBox(width: _ownerIconSize, child: trailing),
+    ],
+  );
+}
+
+/// The three column names, written once above both owners.
+class _OwnerHeaderRow extends StatelessWidget {
+  const _OwnerHeaderRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(
+      fontSize: 11.5,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0.2,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    // The names shrink rather than wrap: a two-line column name pushes every
+    // owner row down for nothing.
+    Widget label(String text) => FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(text, style: style, maxLines: 1, softWrap: false),
+        );
+    return _ownerColumns(
+      name: label('Name'),
+      dateOfBirth: label('Date of birth'),
+      age: label('Dies at'),
+    );
+  }
+}
+
+/// A small icon button for an owner row, sitting at one end of it, level with
+/// the fields beside it.
+///
+/// Deliberately not an [IconButton]: Material pads an icon button's tap target
+/// out to 48 px whatever size it is handed, which made the buttons over twice
+/// the height of the fields they sit beside.
+class _OwnerIcon extends StatelessWidget {
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  const _OwnerIcon({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkResponse(
+        onTap: onPressed,
+        radius: 16,
+        child: SizedBox(
+          width: _ownerIconSize,
+          height: _ownerIconSize,
+          child: Icon(
+            icon,
+            size: 16,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One owner's line in the owners box: the three fields, with the dates button
+/// and the remove button stacked at its right-hand edge.
+///
+/// The dates behind the fields — the age reached now, and the date that age at
+/// death works out to — are detail rather than the figure being read, so they
+/// open in a box of their own rather than taking a line on every owner.
 class _OwnerBlock extends StatelessWidget {
   final IhtOwner owner;
   final VoidCallback onRemove;
   final VoidCallback onChanged;
-  final VoidCallback onStructureChanged;
 
   const _OwnerBlock({
     super.key,
     required this.owner,
     required this.onRemove,
     required this.onChanged,
-    required this.onStructureChanged,
   });
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final deathDate = IhtCalculator.deathDateFor(owner);
     final ageNow = IhtCalculator.ageFromDateOfBirth(owner.dateOfBirth);
 
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: scheme.surface.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: scheme.outlineVariant),
+    final parts = <String>[
+      if (ageNow != null) 'Aged $ageNow now',
+      if (deathDate != null)
+        'Death ${deathDate.day.toString().padLeft(2, '0')}/'
+            '${deathDate.month.toString().padLeft(2, '0')}/'
+            '${deathDate.year}',
+    ];
+
+    // No labels: the column names are in the box's header row above. The two
+    // buttons go one at each end of the row, level with the fields, so neither
+    // takes width from the name.
+    return _ownerColumns(
+      leading: _OwnerIcon(
+        tooltip: 'When this owner is expected to die',
+        icon: Icons.info_outline,
+        onPressed: () => _showDates(context, parts),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Name, birth and death age on one row. The owners summary above already
-          // carries each full name, so a first name is enough here and the row
-          // stops the card running long at phone width.
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                flex: 3,
-                child: _PlanField(
-                  label: 'Name',
-                  hint: 'First name',
-                  value: owner.name,
-                  compact: true,
-                  onChanged: (text) => owner.name = text,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 5,
-                child: _PlanField(
-                  label: 'Date of birth',
-                  hint: 'dd/mm/yyyy',
-                  value: owner.dateOfBirth,
-                  compact: true,
-                  showDatePicker: true,
-                  onChanged: (iso) {
-                    owner.dateOfBirth = iso;
-                    onChanged();
-                  },
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 2,
-                child: _PlanField(
-                  label: 'Age at death',
-                  hint: 'Age',
-                  value: owner.ageAtDeath,
-                  compact: true,
-                  numeric: true,
-                  onChanged: (text) {
-                    owner.ageAtDeath = ihtToAmount(text);
-                    onChanged();
-                  },
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Builder(
-                  builder: (context) {
-                    final parts = <String>[
-                      if (ageNow != null) 'Aged $ageNow now',
-                      if (deathDate != null)
-                        'Death ${deathDate.day.toString().padLeft(2, '0')}/'
-                            '${deathDate.month.toString().padLeft(2, '0')}/'
-                            '${deathDate.year}',
-                    ];
-                    return Text(
-                      parts.isEmpty
-                          ? 'Enter a date of birth and an age at death to date this death.'
-                          : parts.join(' · '),
-                      style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-                    );
-                  },
-                ),
-              ),
-              IconButton(
-                tooltip: 'Remove this owner',
-                icon: const Icon(Icons.remove_circle_outline, size: 20),
-                visualDensity: VisualDensity.compact,
-                onPressed: onRemove,
-              ),
-            ],
+      name: _PlanField(
+        hint: 'First name',
+        value: owner.name,
+        compact: true,
+        onChanged: (text) => owner.name = text,
+      ),
+      dateOfBirth: _PlanField(
+        hint: 'dd/mm/yyyy',
+        value: owner.dateOfBirth,
+        compact: true,
+        small: true,
+        showDatePicker: true,
+        onChanged: (iso) {
+          owner.dateOfBirth = iso;
+          onChanged();
+        },
+      ),
+      age: _PlanField(
+        hint: 'Age',
+        value: owner.ageAtDeath,
+        compact: true,
+        small: true,
+        numeric: true,
+        onChanged: (text) {
+          owner.ageAtDeath = ihtToAmount(text);
+          onChanged();
+        },
+      ),
+      trailing: _OwnerIcon(
+        tooltip: 'Remove this owner',
+        icon: Icons.remove_circle_outline,
+        onPressed: onRemove,
+      ),
+    );
+  }
+
+  /// The two dates read off the fields, shown on their own rather than in the
+  /// row, so an owner who never opens it costs the list nothing.
+  void _showDates(BuildContext context, List<String> parts) {
+    final name = owner.name.trim();
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(name.isEmpty ? 'This owner' : name),
+        content: Text(
+          parts.isEmpty
+              ? 'Enter a date of birth and an age at death to work out when this '
+                  'death falls.'
+              : parts.join(' · '),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Close'),
           ),
         ],
       ),
@@ -1639,7 +1739,6 @@ class _OutcomeCard extends StatelessWidget {
 
     return _SectionCard(
       title: 'Outcome',
-      subtitle: 'What this plan is estimated to cost',
       // The answer stays open at the top of the page.
       collapsible: false,
       trailing: Row(
@@ -1670,23 +1769,48 @@ class _OutcomeCard extends StatelessWidget {
         const SizedBox(height: 14),
         Row(
           children: [
+            // The first tile is given the most room: "Inheritance tax" is the
+            // longest label of the three, and the other two are short enough to
+            // give some of their width up without their own values shrinking.
             Expanded(
+              flex: 5,
               child: _Kpi(
                 label: 'Inheritance tax',
                 value: ihtGbp(result.iht),
                 emphasis: true,
+                info: 'Inheritance tax is owed to HMRC on the part of the estate '
+                    'that falls above the available nil-rate bands. It is due '
+                    'within six months of the death, after which HMRC adds '
+                    'interest, although the tax on a property and on some other '
+                    'assets can be paid in instalments over ten years instead of '
+                    'in one sum.',
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Expanded(
+              flex: 4,
               child: _Kpi(
-                label: 'Pension income tax',
+                label: 'Income tax',
                 value: ihtGbp(result.pensionIncomeTax),
+                info: 'A pension drawn by the beneficiaries is treated as their '
+                    'income when the person who died was aged '
+                    '${_rate(plan.settings.pensionIncomeTaxAge)} or over at '
+                    'death. It is charged at the recipients\' '
+                    '${_rate(plan.settings.beneficiaryTaxRate)}% rate. Any part '
+                    'of that pension already charged to inheritance tax is not '
+                    'taxed again as income.',
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Expanded(
-              child: _Kpi(label: 'Total tax', value: ihtGbp(result.totalTax)),
+              flex: 4,
+              child: _Kpi(
+                label: 'Total tax',
+                value: ihtGbp(result.totalTax),
+                info: 'The two taxes added together: inheritance tax on the '
+                    'estate, plus income tax on any pension drawn by the '
+                    'beneficiaries.',
+              ),
             ),
           ],
         ),
@@ -1737,14 +1861,39 @@ class _Kpi extends StatelessWidget {
   final String value;
   final bool emphasis;
 
-  const _Kpi({required this.label, required this.value, this.emphasis = false});
+  /// What the figure means, in plain English. Shown behind a `?` in the corner
+  /// of the tile, so the tile itself stays a single number.
+  final String? info;
+
+  const _Kpi({
+    required this.label,
+    required this.value,
+    this.emphasis = false,
+    this.info,
+  });
+
+  void _explain(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(label),
+        content: Text(info!),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final palette = AppPalette.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
       decoration: BoxDecoration(
         color: emphasis
             ? palette.accent.withValues(alpha: 0.12)
@@ -1759,9 +1908,40 @@ class _Kpi extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // The label shrinks to fit rather than wrapping: a tile is a
+              // single figure, and a two-line name above it just looks broken.
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+              if (info != null)
+                GestureDetector(
+                  onTap: () => _explain(context),
+                  behavior: HitTestBehavior.opaque,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 3, bottom: 2),
+                    child: Icon(
+                      Icons.help_outline,
+                      size: 14,
+                      color: emphasis ? palette.accent : scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 6),
           FittedBox(
