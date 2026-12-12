@@ -102,10 +102,14 @@ relief/owner/single-person suites). This phase moves it into the app so it persi
 
 ## Phase 3 — Link it from the main site page
 
-- [ ] Add the IHT Modeller to `site/index.html` (there is currently **no** link to `iht-dashboard.html` from the main
-      page, nor to `energy-dashboard.html`).
-- [ ] Match the existing card/section styling and the Sage palette already defined in that page's `:root`.
-- [ ] Decide the framing — a free tool that needs no account is a good acquisition hook, so the copy matters.
+- [x] Add the IHT Modeller to `site/index.html` — done: a nav link (`IHT Modeller`) and a "A free Inheritance Tax
+      modeller" section between "What's inside" and "The parts that aren't admin". `energy-dashboard.html` is still
+      not linked from the main page; that is a separate call.
+- [x] Match the existing card/section styling and the Sage palette already defined in that page's `:root` — the
+      section reuses `.section` / `.section-title` / `.section-lede` / `.panel` / `.trust-list` / `.demo-btn`, so
+      there are no new colours or bespoke styles.
+- [x] Decide the framing — the copy leads on it being free and needing no account, and the caveat ("estimates only,
+      and not advice") sits under the button rather than buried in the footer.
 
 ---
 
@@ -125,9 +129,18 @@ remaining slices, in order:
 
 ### Slice 1 — Web plumbing
 
-- [ ] Add a deploy workflow for `build/web` (Pages project + `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`).
-- [ ] Decide the hostname (e.g. `app.undercroftvault.com`).
+- [x] Add a deploy workflow for `build/web` (Pages project + `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`) —
+      `.github/workflows/deploy-web.yml`, mirroring the energy-dashboard job. The Pages project is `undercroft`, with
+      the repository variable `CLOUDFLARE_PAGES_PROJECT` overriding it if the dashboard name differs — because
+      `wrangler pages deploy --project-name` creates a project that does not exist, so a wrong name means a stray
+      project. It also needs `SUPABASE_URL` / `SUPABASE_ANON_KEY` as repository secrets (confirmed **not** yet set:
+      GitHub currently has only the two Cloudflare ones), since `supabase_config.json` is gitignored.
+- [x] Decide the hostname — `app.undercroftvault.com`, as a custom domain on the `undercroft` Pages project. A
+      subdomain rather than a path, so the Flutter build needs no `--base-href` and the site and the app deploy
+      independently.
 - [ ] Confirm the build carries the Supabase defines (`SUPABASE_URL`, `SUPABASE_ANON_KEY`) the way `deploy.sh` does.
+      Statically confirmed — `lib/services/supabase_service.dart` reads both with `String.fromEnvironment` and the
+      workflow passes the same `--dart-define` flags — but not yet proven by a real web build.
 - [ ] Smoke-test the app in a browser: the build compiling says nothing about whether the screens work.
 
 ### Slice 2 — Auth in a browser
