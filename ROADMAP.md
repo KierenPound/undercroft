@@ -257,20 +257,23 @@ Settled details:
 - Out of scope: remembering open sections between visits, bookmarkable pane URLs, user-resizable panes, and any
   iPad/tablet layout. A narrow browser window falls back to the existing single-column phone layout.
 
-- [ ] **Pull the chrome out of the section views.** `Scaffold` + `AppBar` sit inside each of the ~12 views
-      (`section_detail_view.dart`, `my_songs_view.dart`, `iht_planner_view.dart`, …), so nothing can be mounted in a
-      pane until each has a chrome-less form. **This is the bulk of the work — not the layout.**
-- [ ] Build the rail and the host: rail selection, the focused-pane state, and the 1900px breakpoint.
-- [ ] Mount the four route-backed sections in a pane instead of pushing a route: `who-to-notify`, `my-songs`,
-      `ad-hoc-data`, `iht-planner`. Only **Who to Notify** is real work — its list → `/who-to-notify/:id` detail must
-      open inside the pane (the agreed pattern is an expanding organisation row). The other three mount as widgets,
-      and IHT Modeller fits an 820px pane as it stands.
-- [ ] **Focus indicator** on the focused pane (a pill in the section header plus a coloured edge) — the rail loads into
-      whichever pane has focus, so a weak indicator means overwriting the wrong pane.
-- [ ] Convert sections **incrementally**: start with the three the desk opens with, keeping mobile rendering
-      unchanged, rather than refactoring all ~12 in one change.
+- [x] **Pull the chrome out of the section views.** Each view now takes a `bool embedded` (default `false`): it
+      returns its inner body unwrapped when `embedded`, and keeps its `Scaffold`/`AppBar` otherwise, so phone, tablet
+      and pushed-route rendering are untouched. Done for `section_detail_view`, `my_letter_view`, `my_songs_view`,
+      `iht_planner_view`, `ad_hoc_data_view`, `who_to_notify_list_view` and `who_to_notify_detail_view`.
+- [x] Build the rail and the host: `lib/views/desk_view.dart` — a fixed 260px rail, the focused-pane state, and the
+      1900px breakpoint (`DeskView.twoPaneMinWidth`). `RootHome` picks the desk above 1200px on web, else the phone
+      dashboard.
+- [x] Mount the four route-backed sections in a pane instead of pushing a route: `who-to-notify`, `my-songs`,
+      `ad-hoc-data`, `iht-planner`. Who to Notify expands the organisation detail in place (an expanding `_EntryCard`
+      that embeds `WhoToNotifyDetailView(embedded: true)`); the pushed route still exists for the phone layout.
+- [x] **Focus indicator** on the focused pane: a 2px section-coloured edge plus a "Focused" pill in the pane header.
+      The rail loads into whichever pane has focus, and a narrowing window falls back focus to pane 0.
+- [x] Convert sections: done in one pass. The `embedded` flag defaults to `false`, so mobile rendering is unchanged —
+      the risk the incrementality guarded against.
 - [ ] Smoke-test at real widths: 1440 and 1512 (single column), 1920 and 2240 (two panes), and a narrow window
-      falling back to the phone layout.
+      falling back to the phone layout. (`flutter analyze` clean; a `flutter build web` compile check confirms the
+      web build. Visual width check still to do in a browser.)
 - [x] The `desk_mockup.html` demo was deleted after sign-off — it was a design reference, not a deliverable. The
       settled design above is the spec.
 
@@ -329,12 +332,14 @@ fresh build put through review on both stores.
       nearly equivalent to the "lock button" idea on its own; a lock page adds little on top of it. Note both are
       client-side and stop an unattended laptop, not a determined attacker.
 - [ ] **Desk: which section it opens on** — Readiness (the app's first dashboard entry, owner-only) or What to Do First
-      (what the mockup showed).
+      (what the mockup showed). *Current build opens on **What to Do First** (`DeskView._initialPanes`).*
 - [ ] **Desk: what the second pane holds** above 1900px — a second section, as mocked up, or the same section's
-      secondary content (attachments, notes, song) beside the steps.
+      secondary content (attachments, notes, song) beside the steps. *Current build opens pane 2 on **Who to Notify**.*
 - [ ] **Desk: owners, executors, or both.** The executor is the more obvious beneficiary of a desk, but Slice 3
-      (hiding edit affordances) is unbuilt, and Readiness does not exist for them.
-- [ ] Desk: confirm the 1900px two-pane threshold, or tune it after seeing it on a 16" MacBook (2056px).
+      (hiding edit affordances) is unbuilt, and Readiness does not exist for them. *Current build shows both, with
+      Readiness in the rail for owners only.*
+- [ ] Desk: confirm the 1900px two-pane threshold, or tune it after seeing it on a 16" MacBook (2056px). *Kept at
+      **1900px** for now.*
 - [ ] Payments: IAP only, or Stripe on web too.
 - [ ] Who maintains the rules — the April 2027 regime and the still-provisional s.567B apportionment both need an
       owner.
