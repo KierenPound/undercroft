@@ -128,6 +128,7 @@ remaining slices, in order:
 | 4 | **Attachments read / download / print on web** — the executor's main need, and genuinely better on a desk than on a phone | Medium | 2, 3 |
 | 6 | **Uploads on web** — the bytes-based picker path already exists in `lib/views/widgets/attachments_section.dart` | Medium | 4 |
 | 7 | **Payments / unlock on web** — the real wall: `lib/services/payment_service.dart` returns `unavailable` on web, and App Store Guideline 3.1.1 restricts pointing at an external checkout. Separate decision. | **High** | later |
+| 8 | **Desktop desk (wide web)** — the rail + fixed-width content layout for laptop and large desktop screens (see below). Makes the browser build *look right*, not merely work. | Medium | 2, and 4 for attachments in a pane |
 
 ### Slice 1 — Web plumbing
 
@@ -217,7 +218,9 @@ remaining slices, in order:
 
 - [ ] Read, download and print attachments in the browser.
 - [ ] Check the signed-URL flow and CORS on the R2 functions in `supabase/functions/`.
-- [ ] Watch the 50 MB upload cap (`supabase/migrations/0034_set_video_limit_to_50mb.sql`).
+- [ ] Watch the video upload cap. **Stale doc:** `0034_set_video_limit_to_50mb.sql` says 50 MB, but the live cap is
+      **150 MB** — `maxVideoBytes` / `maxAttachmentBytes` in `lib/repositories/sections_repository.dart` and
+      `lib/services/media_storage_service.dart` all read 150 MB. The migration name is historical; the code is truth.
 
 ### Slice 6 — Uploads on web
 
@@ -229,6 +232,47 @@ remaining slices, in order:
 
 - [ ] Decide the shape before building: IAP inside the app only, or Stripe on web. Guideline 3.1.1 governs whether a
       web purchase may unlock inside the iOS app, and 3.1.3(b) is the multi-platform rule that applies.
+
+### Slice 8 — Desktop desk (wide web)
+
+Slices 1–4 make the app *work* in a browser; this one makes it *look right* on a laptop or desktop. A direct port of
+the phone layout strands one 900px-wide column in well over a thousand pixels of empty space — the diagnosis Kieren
+arrived at first, and confirmed by rendering it. The fix is a different **shell** for wide screens; no section changes
+behaviour, and the phone layout is untouched.
+
+Design agreed 2026-12-14/15 and previewed as a throwaway mockup, then deleted once signed off (never committed).
+Settled details:
+
+- **Left rail, 260px, fixed**, listing all 12 dashboard entries in dashboard order (Readiness first, owners only), each
+  keeping its existing section colour as a letter badge. The rail replaces the phone's 12-card grid, and that is what
+  frees the width. Rail labels must stay on one line at 260px.
+- **Top strip** = shield + wordmark on the left, then Print / Settings / Sign out on the right, as icons with labels.
+  There is no `AppBar` to inherit at this width. Print keeps its present "print the whole estate" behaviour.
+- **One fixed-width, centred content column**, 900px, up to 1899px. From **1900px, two panes of 820px**, each with its
+  own scroll container. 1900 is where rail + two comfortable columns stop fitting on a 1440px laptop.
+- **Jurisdiction is not desk chrome.** It stays in Settings, set once by the owner. The desk only reflects it: the rail
+  entry reads `Confirmation` or `Probate`, and must re-render if the setting changes while the desk is open.
+- **Song for the page stays at the bottom of its section**, as it is today.
+- **Media uses the extra width** — photos, the letter video and song artwork render larger than a phone thumbnail.
+- Out of scope: remembering open sections between visits, bookmarkable pane URLs, user-resizable panes, and any
+  iPad/tablet layout. A narrow browser window falls back to the existing single-column phone layout.
+
+- [ ] **Pull the chrome out of the section views.** `Scaffold` + `AppBar` sit inside each of the ~12 views
+      (`section_detail_view.dart`, `my_songs_view.dart`, `iht_planner_view.dart`, …), so nothing can be mounted in a
+      pane until each has a chrome-less form. **This is the bulk of the work — not the layout.**
+- [ ] Build the rail and the host: rail selection, the focused-pane state, and the 1900px breakpoint.
+- [ ] Mount the four route-backed sections in a pane instead of pushing a route: `who-to-notify`, `my-songs`,
+      `ad-hoc-data`, `iht-planner`. Only **Who to Notify** is real work — its list → `/who-to-notify/:id` detail must
+      open inside the pane (the agreed pattern is an expanding organisation row). The other three mount as widgets,
+      and IHT Modeller fits an 820px pane as it stands.
+- [ ] **Focus indicator** on the focused pane (a pill in the section header plus a coloured edge) — the rail loads into
+      whichever pane has focus, so a weak indicator means overwriting the wrong pane.
+- [ ] Convert sections **incrementally**: start with the three the desk opens with, keeping mobile rendering
+      unchanged, rather than refactoring all ~12 in one change.
+- [ ] Smoke-test at real widths: 1440 and 1512 (single column), 1920 and 2240 (two panes), and a narrow window
+      falling back to the phone layout.
+- [x] The `desk_mockup.html` demo was deleted after sign-off — it was a design reference, not a deliverable. The
+      settled design above is the spec.
 
 ---
 
@@ -281,7 +325,16 @@ fresh build put through review on both stores.
 - [ ] IHT plan visibility: owner-only, or shared with executors?
 - [ ] Whether the web portal mirrors the app (executors can tick the checklist) or is strictly read-only — and if
       strictly, whether that is honest, given enforcement would be client-side only.
-- [ ] Session storage policy on web.
+- [ ] Session storage policy on web, and what the lock actually is. `sessionStorage` (closing the tab logs you out) is
+      nearly equivalent to the "lock button" idea on its own; a lock page adds little on top of it. Note both are
+      client-side and stop an unattended laptop, not a determined attacker.
+- [ ] **Desk: which section it opens on** — Readiness (the app's first dashboard entry, owner-only) or What to Do First
+      (what the mockup showed).
+- [ ] **Desk: what the second pane holds** above 1900px — a second section, as mocked up, or the same section's
+      secondary content (attachments, notes, song) beside the steps.
+- [ ] **Desk: owners, executors, or both.** The executor is the more obvious beneficiary of a desk, but Slice 3
+      (hiding edit affordances) is unbuilt, and Readiness does not exist for them.
+- [ ] Desk: confirm the 1900px two-pane threshold, or tune it after seeing it on a 16" MacBook (2056px).
 - [ ] Payments: IAP only, or Stripe on web too.
 - [ ] Who maintains the rules — the April 2027 regime and the still-provisional s.567B apportionment both need an
       owner.
