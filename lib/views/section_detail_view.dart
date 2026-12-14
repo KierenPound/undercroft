@@ -21,7 +21,16 @@ import 'widgets/what_to_do_first_dashboard.dart';
 class SectionDetailView extends ConsumerWidget {
   final SectionConfig config;
 
-  const SectionDetailView({super.key, required this.config});
+  /// When true the page renders without its own [Scaffold]/[AppBar], so the
+  /// desktop desk can mount it inside a pane. Phone and pushed-route use keeps
+  /// the default `false` and is unchanged.
+  final bool embedded;
+
+  const SectionDetailView({
+    super.key,
+    required this.config,
+    this.embedded = false,
+  });
 
   Widget _jurisdictionNotice(EstateProcessRegion processRegion) {
     final text = processRegion == EstateProcessRegion.ewni
@@ -77,6 +86,11 @@ class SectionDetailView extends ConsumerWidget {
     );
   }
 
+  /// Wraps a loading/error/empty placeholder in a bare [Scaffold] for the
+  /// pushed-route case, or returns it untouched when embedded in a desk pane.
+  Widget _stateFrame(Widget child) =>
+      embedded ? child : Scaffold(body: child);
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final asyncEstateId = ref.watch(estateIdProvider);
@@ -88,17 +102,12 @@ class SectionDetailView extends ConsumerWidget {
     final displayTitle = isProbatePage ? 'Probate' : config.title;
 
     return asyncEstateId.when(
-      loading: () => const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      ),
-      error: (error, _) => Scaffold(
-        body: Center(child: Text('Error: $error')),
-      ),
+      loading: () =>
+          _stateFrame(const Center(child: CircularProgressIndicator())),
+      error: (error, _) => _stateFrame(Center(child: Text('Error: $error'))),
       data: (estateId) {
         if (estateId.isEmpty) {
-          return const Scaffold(
-            body: Center(child: Text('No estate found.')),
-          );
+          return _stateFrame(const Center(child: Text('No estate found.')));
         }
 
         final isOwner = asyncIsOwner.valueOrNull ?? true;
@@ -106,45 +115,16 @@ class SectionDetailView extends ConsumerWidget {
         // "My Letter to You" is a standalone page: just the letter, with no
         // checklist, notes or attachments sections below it.
         if (config.title == 'My Letter to You') {
-          return MyLetterView(config: config);
+          return MyLetterView(config: config, embedded: embedded);
         }
 
         final asyncSection = ref.watch(sectionByTitleProvider(config));
 
-        return Scaffold(
-          appBar: AppBar(
-            title: Text(displayTitle),
-            backgroundColor: Theme.of(context).colorScheme.surface,
-            surfaceTintColor: Colors.transparent,
-            actions: [
-              if (config.infoText.isNotEmpty)
-                IconButton(
-                  icon: const Icon(Icons.info_outline),
-                  tooltip: 'About this page',
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (context) => AlertDialog(
-                      title: Text(displayTitle),
-                      content: Text(
-                        config.infoText,
-                        style: const TextStyle(fontSize: 15, height: 1.4),
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.of(context).pop(),
-                          child: const Text('Close'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
+        final body = Container(
+          decoration: BoxDecoration(
+            gradient: AppPalette.of(context).backgroundGradient,
           ),
-          body: Container(
-            decoration: BoxDecoration(
-              gradient: AppPalette.of(context).backgroundGradient,
-            ),
-            child: asyncSection.when(
+          child: asyncSection.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (error, _) => Center(child: Text('Error: $error')),
               data: (section) {
@@ -325,7 +305,40 @@ class SectionDetailView extends ConsumerWidget {
                 );
               },
             ),
+        );
+
+        if (embedded) return body;
+
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(displayTitle),
+            backgroundColor: Theme.of(context).colorScheme.surface,
+            surfaceTintColor: Colors.transparent,
+            actions: [
+              if (config.infoText.isNotEmpty)
+                IconButton(
+                  icon: const Icon(Icons.info_outline),
+                  tooltip: 'About this page',
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      title: Text(displayTitle),
+                      content: Text(
+                        config.infoText,
+                        style: const TextStyle(fontSize: 15, height: 1.4),
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.of(context).pop(),
+                          child: const Text('Close'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
           ),
+          body: body,
         );
       },
     );

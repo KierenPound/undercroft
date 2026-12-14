@@ -467,7 +467,11 @@ String _csvEscape(String value) {
 }
 
 class MySongsView extends ConsumerWidget {
-  const MySongsView({super.key});
+  /// When true the playlist renders without its own [Scaffold]/[AppBar], so the
+  /// desktop desk can mount it inside a pane.
+  final bool embedded;
+
+  const MySongsView({super.key, this.embedded = false});
 
   static const _config = SectionConfig(
     title: 'My Songs',
@@ -482,36 +486,7 @@ class MySongsView extends ConsumerWidget {
     final asyncIsOwner = ref.watch(isOwnerProvider);
     final isOwner = asyncIsOwner.valueOrNull ?? true;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('My Songs'),
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        surfaceTintColor: Colors.transparent,
-        actions: [
-          if (_config.infoText.isNotEmpty)
-            IconButton(
-              icon: const Icon(Icons.info_outline),
-              tooltip: 'About this page',
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: const Text('My Songs'),
-                  content: Text(
-                    _config.infoText,
-                    style: const TextStyle(fontSize: 15, height: 1.4),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('Close'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
-      body: Container(
+    final body = Container(
         decoration: BoxDecoration(
           gradient: AppPalette.of(context).backgroundGradient,
         ),
@@ -545,7 +520,40 @@ class MySongsView extends ConsumerWidget {
             ),
           ),
         ),
+    );
+
+    if (embedded) return body;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('My Songs'),
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        surfaceTintColor: Colors.transparent,
+        actions: [
+          if (_config.infoText.isNotEmpty)
+            IconButton(
+              icon: const Icon(Icons.info_outline),
+              tooltip: 'About this page',
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('My Songs'),
+                  content: Text(
+                    _config.infoText,
+                    style: const TextStyle(fontSize: 15, height: 1.4),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('Close'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
       ),
+      body: body,
     );
   }
 }

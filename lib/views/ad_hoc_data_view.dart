@@ -16,7 +16,11 @@ import 'widgets/attachments_section.dart';
 /// individually — the same interaction as the organisation entries in
 /// Who to Notify.
 class AdHocDataView extends ConsumerStatefulWidget {
-  const AdHocDataView({super.key});
+  /// When true the page renders without its own [Scaffold]/[AppBar], so the
+  /// desktop desk can mount it inside a pane.
+  final bool embedded;
+
+  const AdHocDataView({super.key, this.embedded = false});
 
   @override
   ConsumerState<AdHocDataView> createState() => _AdHocDataViewState();
@@ -54,40 +58,11 @@ class _AdHocDataViewState extends ConsumerState<AdHocDataView> {
     final asyncIsOwner = ref.watch(isOwnerProvider);
     final asyncSection = ref.watch(sectionByTitleProvider(_config));
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Ad Hoc Data'),
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        surfaceTintColor: Colors.transparent,
-        actions: [
-          if (_config.infoText.isNotEmpty)
-            IconButton(
-              icon: const Icon(Icons.info_outline),
-              tooltip: 'About this page',
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: const Text('Ad Hoc Data'),
-                  content: Text(
-                    _config.infoText,
-                    style: const TextStyle(fontSize: 15, height: 1.4),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('Close'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
+    final body = Container(
+      decoration: BoxDecoration(
+        gradient: AppPalette.of(context).backgroundGradient,
       ),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: AppPalette.of(context).backgroundGradient,
-        ),
-        child: asyncEstateId.when(
+      child: asyncEstateId.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (error, _) => Center(child: Text('Error: $error')),
           data: (estateId) {
@@ -170,7 +145,40 @@ class _AdHocDataViewState extends ConsumerState<AdHocDataView> {
             );
           },
         ),
+    );
+
+    if (widget.embedded) return body;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Ad Hoc Data'),
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        surfaceTintColor: Colors.transparent,
+        actions: [
+          if (_config.infoText.isNotEmpty)
+            IconButton(
+              icon: const Icon(Icons.info_outline),
+              tooltip: 'About this page',
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('Ad Hoc Data'),
+                  content: Text(
+                    _config.infoText,
+                    style: const TextStyle(fontSize: 15, height: 1.4),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('Close'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
       ),
+      body: body,
     );
   }
 }

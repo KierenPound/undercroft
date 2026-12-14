@@ -19,7 +19,7 @@ import 'utils/log.dart';
 import 'views/ad_hoc_data_view.dart';
 import 'views/auth_view.dart';
 import 'views/biometric_lock_gate.dart';
-import 'views/home_dashboard_view.dart';
+import 'views/desk_view.dart';
 import 'views/iht_planner_view.dart';
 import 'views/introduction_view.dart';
 import 'views/my_songs_view.dart';
@@ -238,7 +238,7 @@ final _router = GoRouter(
     ),
     GoRoute(
       path: '/',
-      builder: (context, state) => const HomeDashboardView(),
+      builder: (context, state) => const RootHome(),
     ),
     GoRoute(
       path: '/section/:title',

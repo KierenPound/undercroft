@@ -28,7 +28,15 @@ import 'biometric_lock_gate.dart';
 class MyLetterView extends ConsumerWidget {
   final SectionConfig config;
 
-  const MyLetterView({super.key, required this.config});
+  /// When true the letter renders without its own [Scaffold]/[AppBar], so the
+  /// desktop desk can mount it inside a pane.
+  final bool embedded;
+
+  const MyLetterView({
+    super.key,
+    required this.config,
+    this.embedded = false,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -52,6 +60,47 @@ class MyLetterView extends ConsumerWidget {
     } else {
       letterBody = const Center(child: CircularProgressIndicator());
     }
+
+    final body = Container(
+      decoration: BoxDecoration(
+        gradient: AppPalette.of(context).backgroundGradient,
+      ),
+      child: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // The letter keeps most of the screen, the clip sits below it,
+            // and the page scrolls when both do not fit. A fixed fraction
+            // rather than a fixed height is what stops the video box from
+            // being squeezed off a small phone or lost on a tall tablet.
+            final letterHeight =
+                math.max(280.0, constraints.maxHeight * 0.55);
+
+            return SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!isOwner) ...[
+                    const _ReadOnlyBadge(),
+                    const SizedBox(height: 12),
+                  ],
+                  SizedBox(height: letterHeight, child: letterBody),
+                  if (section != null) ...[
+                    const SizedBox(height: 20),
+                    _VideoToYouSection(
+                      sectionId: section.id,
+                      isOwner: isOwner,
+                    ),
+                  ],
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+
+    if (embedded) return body;
 
     return Scaffold(
       appBar: AppBar(
@@ -82,44 +131,7 @@ class MyLetterView extends ConsumerWidget {
             ),
         ],
       ),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: AppPalette.of(context).backgroundGradient,
-        ),
-        child: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              // The letter keeps most of the screen, the clip sits below it,
-              // and the page scrolls when both do not fit. A fixed fraction
-              // rather than a fixed height is what stops the video box from
-              // being squeezed off a small phone or lost on a tall tablet.
-              final letterHeight =
-                  math.max(280.0, constraints.maxHeight * 0.55);
-
-              return SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (!isOwner) ...[
-                      const _ReadOnlyBadge(),
-                      const SizedBox(height: 12),
-                    ],
-                    SizedBox(height: letterHeight, child: letterBody),
-                    if (section != null) ...[
-                      const SizedBox(height: 20),
-                      _VideoToYouSection(
-                        sectionId: section.id,
-                        isOwner: isOwner,
-                      ),
-                    ],
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
-      ),
+      body: body,
     );
   }
 }

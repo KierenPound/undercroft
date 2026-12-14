@@ -25,7 +25,25 @@ final whoToNotifyEntryProvider = FutureProvider.autoDispose
 class WhoToNotifyDetailView extends ConsumerStatefulWidget {
   final String whoToNotifyId;
 
-  const WhoToNotifyDetailView({super.key, required this.whoToNotifyId});
+  /// When true the detail renders without its own [Scaffold]/[AppBar] and
+  /// without a pushed route, so the desktop desk can expand it in place
+  /// beneath its row inside the "Who to Notify" pane.
+  final bool embedded;
+
+  /// Called when the close affordance is tapped while [embedded].
+  final VoidCallback? onClose;
+
+  /// Called after a successful delete while [embedded]; the pushed-route case
+  /// pops the route instead.
+  final VoidCallback? onDeleted;
+
+  const WhoToNotifyDetailView({
+    super.key,
+    required this.whoToNotifyId,
+    this.embedded = false,
+    this.onClose,
+    this.onDeleted,
+  });
 
   @override
   ConsumerState<WhoToNotifyDetailView> createState() =>
@@ -128,7 +146,11 @@ class _WhoToNotifyDetailViewState extends ConsumerState<WhoToNotifyDetailView> {
     await repo.delete(widget.whoToNotifyId);
     ref.invalidate(whoToNotifyListProvider);
     if (!mounted) return;
-    Navigator.of(context).pop();
+    if (widget.embedded) {
+      widget.onDeleted?.call();
+    } else {
+      Navigator.of(context).pop();
+    }
   }
 
   @override
@@ -139,6 +161,67 @@ class _WhoToNotifyDetailViewState extends ConsumerState<WhoToNotifyDetailView> {
         ref.watch(accountDetailsProvider(widget.whoToNotifyId));
     final isOwner = ref.watch(isOwnerProvider).valueOrNull ?? true;
 
+    final content = Container(
+      decoration: BoxDecoration(
+        gradient: AppPalette.of(context).backgroundGradient,
+      ),
+      child: asyncEntry.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, _) => Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.error_outline, size: 48, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              const SizedBox(height: 12),
+              Text('Organisation not found.',
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            ],
+          ),
+        ),
+        data: (entry) {
+          if (isOwner && _syncedEntryId != entry.whoToNotifyId) {
+            _syncControllers(entry);
+            _syncedEntryId = entry.whoToNotifyId;
+          }
+          final sections = <Widget>[
+            _buildHeader(entry, isOwner),
+            const SizedBox(height: 20),
+            _buildAccountDetailsSection(asyncDetails, isOwner),
+          ];
+
+          // Expanded in place inside the desk pane: a plain Column, so it can
+          // live inside the pane's own scroll view without a nested scrollable.
+          if (widget.embedded) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (widget.onClose != null)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: IconButton(
+                        icon: const Icon(Icons.expand_less),
+                        tooltip: 'Close',
+                        onPressed: widget.onClose,
+                      ),
+                    ),
+                  ...sections,
+                ],
+              ),
+            );
+          }
+
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: sections,
+          );
+        },
+      ),
+    );
+
+    if (widget.embedded) return content;
+
     return Scaffold(
       appBar: AppBar(
         title: asyncEntry.maybeWhen(
@@ -148,39 +231,7 @@ class _WhoToNotifyDetailViewState extends ConsumerState<WhoToNotifyDetailView> {
         backgroundColor: Theme.of(context).colorScheme.surface,
         surfaceTintColor: Colors.transparent,
       ),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: AppPalette.of(context).backgroundGradient,
-        ),
-        child: asyncEntry.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, _) => Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.error_outline, size: 48, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                const SizedBox(height: 12),
-                Text('Organisation not found.',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-              ],
-            ),
-          ),
-          data: (entry) {
-            if (isOwner && _syncedEntryId != entry.whoToNotifyId) {
-              _syncControllers(entry);
-              _syncedEntryId = entry.whoToNotifyId;
-            }
-            return ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                _buildHeader(entry, isOwner),
-                const SizedBox(height: 20),
-                _buildAccountDetailsSection(asyncDetails, isOwner),
-              ],
-            );
-          },
-        ),
-      ),
+      body: content,
     );
   }
 

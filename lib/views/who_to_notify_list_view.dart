@@ -9,6 +9,7 @@ import '../repositories/sections_repository.dart';
 import '../repositories/who_to_notify_repository.dart';
 import '../services/estate_service.dart';
 import '../theme/app_palette.dart';
+import 'who_to_notify_detail_view.dart';
 import 'widgets/attachments_section.dart';
 import 'widgets/checklist_section.dart';
 import 'widgets/contacts_section.dart';
@@ -25,7 +26,17 @@ final whoToNotifyListProvider =
 });
 
 class WhoToNotifyListView extends ConsumerWidget {
-  const WhoToNotifyListView({super.key});
+  /// When true the page renders without its own [Scaffold]/[AppBar], and each
+  /// organisation expands in place rather than pushing a detail route, so the
+  /// desktop desk can mount it inside a pane.
+  final bool embedded;
+
+  const WhoToNotifyListView({super.key, this.embedded = false});
+
+  /// Wraps a loading/error/empty placeholder in a bare [Scaffold] for the
+  /// pushed-route case, or returns it untouched when embedded in a desk pane.
+  Widget _stateFrame(Widget child) =>
+      embedded ? child : Scaffold(body: child);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -36,17 +47,12 @@ class WhoToNotifyListView extends ConsumerWidget {
         devToolsEnabled ? ref.watch(simulatedRoleProvider) : null;
 
     return asyncEstateId.when(
-      loading: () => const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      ),
-      error: (error, _) => Scaffold(
-        body: Center(child: Text('Error: $error')),
-      ),
+      loading: () =>
+          _stateFrame(const Center(child: CircularProgressIndicator())),
+      error: (error, _) => _stateFrame(Center(child: Text('Error: $error'))),
       data: (estateId) {
         if (estateId.isEmpty) {
-          return const Scaffold(
-            body: Center(child: Text('No estate found.')),
-          );
+          return _stateFrame(const Center(child: Text('No estate found.')));
         }
         final asyncEntries = ref.watch(whoToNotifyListProvider);
         final asyncSection = ref.watch(wtnSectionProvider(estateId));
@@ -54,40 +60,11 @@ class WhoToNotifyListView extends ConsumerWidget {
             ? asyncIsOwner.valueOrNull ?? false
             : simulatedRole == 'owner';
 
-        return Scaffold(
-          appBar: AppBar(
-            title: const Text('Who to Notify'),
-            backgroundColor: Theme.of(context).colorScheme.surface,
-            surfaceTintColor: Colors.transparent,
-            actions: [
-              if ((config?.infoText ?? '').isNotEmpty)
-                IconButton(
-                  icon: const Icon(Icons.info_outline),
-                  tooltip: 'About this page',
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (context) => AlertDialog(
-                      title: const Text('Who to Notify'),
-                      content: Text(
-                        config!.infoText,
-                        style: const TextStyle(fontSize: 15, height: 1.4),
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.of(context).pop(),
-                          child: const Text('Close'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
+        final body = Container(
+          decoration: BoxDecoration(
+            gradient: AppPalette.of(context).backgroundGradient,
           ),
-          body: Container(
-            decoration: BoxDecoration(
-              gradient: AppPalette.of(context).backgroundGradient,
-            ),
-            child: asyncSection.when(
+          child: asyncSection.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (error, _) => Center(child: Text('Error: $error')),
               data: (section) {
@@ -161,6 +138,7 @@ class WhoToNotifyListView extends ConsumerWidget {
                               ),
                             ...entries.map((entry) => _EntryCard(
                                   entry: entry,
+                                  embedded: embedded,
                                   onTap: () => context.push(
                                     '/who-to-notify/${entry.whoToNotifyId}',
                                   ),
@@ -200,7 +178,40 @@ class WhoToNotifyListView extends ConsumerWidget {
                 );
               },
             ),
+        );
+
+        if (embedded) return body;
+
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Who to Notify'),
+            backgroundColor: Theme.of(context).colorScheme.surface,
+            surfaceTintColor: Colors.transparent,
+            actions: [
+              if ((config?.infoText ?? '').isNotEmpty)
+                IconButton(
+                  icon: const Icon(Icons.info_outline),
+                  tooltip: 'About this page',
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      title: const Text('Who to Notify'),
+                      content: Text(
+                        config!.infoText,
+                        style: const TextStyle(fontSize: 15, height: 1.4),
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.of(context).pop(),
+                          child: const Text('Close'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
           ),
+          body: body,
         );
       },
     );
@@ -298,20 +309,38 @@ class _AddOrganisationButton extends StatelessWidget {
   }
 }
 
-class _EntryCard extends StatelessWidget {
+class _EntryCard extends StatefulWidget {
   final WhoToNotify entry;
   final VoidCallback onTap;
 
-  const _EntryCard({required this.entry, required this.onTap});
+  /// When true the card expands the organisation detail in place rather than
+  /// pushing the detail route, so the desk pane keeps its own navigation.
+  final bool embedded;
+
+  const _EntryCard({
+    required this.entry,
+    required this.onTap,
+    this.embedded = false,
+  });
+
+  @override
+  State<_EntryCard> createState() => _EntryCardState();
+}
+
+class _EntryCardState extends State<_EntryCard> {
+  bool _expanded = false;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
+    final entry = widget.entry;
+    final card = Card(
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
+        onTap: widget.embedded
+            ? () => setState(() => _expanded = !_expanded)
+            : widget.onTap,
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Row(
@@ -356,12 +385,42 @@ class _EntryCard extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant),
+              Icon(
+                widget.embedded
+                    ? (_expanded ? Icons.expand_less : Icons.expand_more)
+                    : Icons.chevron_right,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ],
           ),
         ),
       ),
+    );
+
+    if (!widget.embedded) return card;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        card,
+        if (_expanded)
+          Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: const Color(0xFF3A8D5A).withValues(alpha: 0.35),
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: WhoToNotifyDetailView(
+              whoToNotifyId: entry.whoToNotifyId,
+              embedded: true,
+              onClose: () => setState(() => _expanded = false),
+              onDeleted: () => setState(() => _expanded = false),
+            ),
+          ),
+      ],
     );
   }
 }

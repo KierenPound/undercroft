@@ -17,7 +17,11 @@ import '../theme/app_palette.dart';
 /// tests pin. The page loads its document from `localStorage`; this loads it
 /// from Supabase and autosaves it back.
 class IhtPlannerView extends ConsumerStatefulWidget {
-  const IhtPlannerView({super.key});
+  /// When true the modeller renders without its own [Scaffold]/[AppBar], so the
+  /// desktop desk can mount it inside a pane.
+  final bool embedded;
+
+  const IhtPlannerView({super.key, this.embedded = false});
 
   @override
   ConsumerState<IhtPlannerView> createState() => _IhtPlannerViewState();
@@ -189,6 +193,17 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
   @override
   Widget build(BuildContext context) {
     final plan = _plan;
+    final body = Container(
+      decoration: BoxDecoration(
+        gradient: AppPalette.of(context).backgroundGradient,
+      ),
+      child: plan == null
+          ? const Center(child: CircularProgressIndicator())
+          : _buildBody(plan),
+    );
+
+    if (widget.embedded) return body;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('IHT Modeller'),
@@ -207,14 +222,7 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
           const SizedBox(width: 4),
         ],
       ),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: AppPalette.of(context).backgroundGradient,
-        ),
-        child: plan == null
-            ? const Center(child: CircularProgressIndicator())
-            : _buildBody(plan),
-      ),
+      body: body,
     );
   }
 
