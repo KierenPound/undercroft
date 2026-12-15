@@ -41,6 +41,14 @@ class UtilityDetail {
   /// database.
   final String imageUrl;
 
+  /// R2 key of the small JPEG preview shown in the card. Empty when no
+  /// thumbnail could be generated, in which case the card shows the original.
+  final String thumbnailPath;
+
+  /// Signed URL for [thumbnailPath], resolved on fetch. Empty when there is no
+  /// preview.
+  final String thumbnailUrl;
+
   final DateTime updatedAt;
 
   const UtilityDetail({
@@ -50,6 +58,8 @@ class UtilityDetail {
     required this.notes,
     required this.storagePath,
     this.imageUrl = '',
+    this.thumbnailPath = '',
+    this.thumbnailUrl = '',
     required this.updatedAt,
   });
 
@@ -62,6 +72,8 @@ class UtilityDetail {
       kind: UtilityKind.fromDb((json['kind'] as String?) ?? ''),
       notes: (json['notes'] as String?) ?? '',
       storagePath: storagePath,
+      thumbnailPath:
+          normalizeMediaStoragePath(json['thumbnail_path'] as String?),
       updatedAt: DateTime.tryParse(json['updated_at'] as String? ?? '') ??
           DateTime.now(),
     );
@@ -73,6 +85,7 @@ class UtilityDetail {
       'kind': kind.dbValue,
       'notes': notes,
       'storage_path': storagePath,
+      'thumbnail_path': thumbnailPath,
     };
   }
 
@@ -80,6 +93,8 @@ class UtilityDetail {
     String? notes,
     String? storagePath,
     String? imageUrl,
+    String? thumbnailPath,
+    String? thumbnailUrl,
     DateTime? updatedAt,
   }) {
     return UtilityDetail(
@@ -89,6 +104,8 @@ class UtilityDetail {
       notes: notes ?? this.notes,
       storagePath: storagePath ?? this.storagePath,
       imageUrl: imageUrl ?? this.imageUrl,
+      thumbnailPath: thumbnailPath ?? this.thumbnailPath,
+      thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }

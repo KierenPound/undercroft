@@ -13,6 +13,7 @@ import '../../models/attachment.dart';
 import '../../models/prep_section.dart';
 import '../../repositories/sections_repository.dart';
 import '../../services/estate_service.dart';
+import '../../services/media_pipeline.dart';
 import '../../theme/app_palette.dart';
 import '../biometric_lock_gate.dart';
 import 'attachments_section.dart';
@@ -233,6 +234,8 @@ class _LegalDocumentsDashboardState
           type: AttachmentType.pdf,
           bytes: bytes,
           mimeType: 'application/pdf',
+          thumbnailBytes:
+              await ref.read(mediaPipelineProvider).thumbnailForPdf(bytes),
         );
       } catch (_) {
         if (mounted) {
@@ -847,7 +850,14 @@ class _LegalDocumentsDashboardState
                   width: double.infinity,
                   child: AspectRatio(
                     aspectRatio: 1,
-                    child: _PdfThumbnail(url: attachment.downloadUrl),
+                    child: attachment.thumbnailUrl.isNotEmpty
+                        ? Image.network(
+                            attachment.thumbnailUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) =>
+                                _PdfThumbnail(url: attachment.downloadUrl),
+                          )
+                        : _PdfThumbnail(url: attachment.downloadUrl),
                   ),
                 ),
               ),

@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../models/utility_detail.dart';
 import '../../repositories/utility_details_repository.dart';
+import '../../services/media_pipeline.dart';
 import '../../theme/app_palette.dart';
 import '../biometric_lock_gate.dart';
 
@@ -90,6 +91,7 @@ class _UtilityDetailSectionState extends ConsumerState<UtilityDetailSection>
         kind: _kind,
         bytes: bytes,
         mimeType: mimeType,
+        thumbnailBytes: ref.read(mediaPipelineProvider).thumbnailForImage(bytes),
       );
       ref.invalidate(utilityDetailsProvider);
       if (mounted) {
@@ -178,6 +180,9 @@ class _UtilityDetailSectionState extends ConsumerState<UtilityDetailSection>
 
     final resolving = !asyncDetails.hasValue;
     final imageUrl = detail?.imageUrl ?? '';
+    final previewUrl = (detail?.thumbnailUrl.isNotEmpty ?? false)
+        ? detail!.thumbnailUrl
+        : imageUrl;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -192,7 +197,7 @@ class _UtilityDetailSectionState extends ConsumerState<UtilityDetailSection>
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(child: _imagePanel(resolving, imageUrl)),
+                  Expanded(child: _imagePanel(resolving, previewUrl, imageUrl)),
                   const SizedBox(width: 12),
                   Expanded(child: _notesPanel(resolving)),
                 ],
@@ -261,13 +266,13 @@ class _UtilityDetailSectionState extends ConsumerState<UtilityDetailSection>
 
   /// The photo, sized to fill its half of the card. Owners tap to choose a
   /// replacement; anyone can tap the corner button to open it full screen.
-  Widget _imagePanel(bool resolving, String imageUrl) {
-    final hasImage = imageUrl.isNotEmpty;
+  Widget _imagePanel(bool resolving, String previewUrl, String fullUrl) {
+    final hasImage = fullUrl.isNotEmpty;
 
     return GestureDetector(
       onTap: widget.isOwner
           ? (_uploading ? null : _pickImage)
-          : (hasImage ? () => _viewFullscreen(imageUrl) : null),
+          : (hasImage ? () => _viewFullscreen(fullUrl) : null),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(14),
         child: Container(
@@ -285,7 +290,7 @@ class _UtilityDetailSectionState extends ConsumerState<UtilityDetailSection>
                 )
               else if (hasImage)
                 Image.network(
-                  imageUrl,
+                  previewUrl.isNotEmpty ? previewUrl : fullUrl,
                   fit: BoxFit.cover,
                   gaplessPlayback: true,
                   errorBuilder: (_, __, ___) => _placeholder(),
@@ -298,7 +303,7 @@ class _UtilityDetailSectionState extends ConsumerState<UtilityDetailSection>
                   right: 8,
                   child: _circleButton(
                     icon: Icons.open_in_full,
-                    onTap: () => _viewFullscreen(imageUrl),
+                    onTap: () => _viewFullscreen(fullUrl),
                   ),
                 ),
               if (widget.isOwner && !_uploading)

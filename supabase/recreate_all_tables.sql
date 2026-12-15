@@ -159,9 +159,11 @@ CREATE TABLE IF NOT EXISTS public.about_you (
     passport_storage_path text NOT NULL DEFAULT '',
     passport_download_url text NOT NULL DEFAULT '',
     passport_file_size    bigint NOT NULL DEFAULT 0,
+    passport_thumbnail_path text,
     licence_storage_path  text NOT NULL DEFAULT '',
     licence_download_url  text NOT NULL DEFAULT '',
     licence_file_size     bigint NOT NULL DEFAULT 0,
+    licence_thumbnail_path text,
     created_at            timestamptz NOT NULL DEFAULT now()
 );
 
@@ -224,6 +226,7 @@ CREATE TABLE IF NOT EXISTS public.utility_details (
     notes             text NOT NULL DEFAULT '',
     storage_path      text NOT NULL DEFAULT '',
     file_size         bigint NOT NULL DEFAULT 0,
+    thumbnail_path    text,
     created_at        timestamptz NOT NULL DEFAULT now(),
     updated_at        timestamptz NOT NULL DEFAULT now(),
     UNIQUE (estate_id, kind)
@@ -272,6 +275,7 @@ CREATE TABLE IF NOT EXISTS public.sections (
     video_path       text NOT NULL DEFAULT '',
     video_mime       text NOT NULL DEFAULT '',
     video_size_bytes bigint NOT NULL DEFAULT 0,
+    video_thumbnail_path text,
     created_at    timestamptz NOT NULL DEFAULT now(),
     updated_at    timestamptz NOT NULL DEFAULT now()
 );
@@ -305,6 +309,7 @@ CREATE TABLE IF NOT EXISTS public.attachments (
     storage_path   text NOT NULL DEFAULT '',
     download_url   text NOT NULL DEFAULT '',
     file_size      bigint NOT NULL DEFAULT 0,
+    thumbnail_path text,
     created_at     timestamptz NOT NULL DEFAULT now()
 );
 

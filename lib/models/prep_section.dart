@@ -39,6 +39,10 @@ class PrepSection {
   final String videoPath;
   final String videoMime;
   final int videoSizeBytes;
+
+  /// R2 key of the JPEG poster frame shown before the clip plays. Empty on web
+  /// (no poster is generated) or when extraction failed.
+  final String videoThumbnailPath;
   final DateTime createdAt;
   final DateTime updatedAt;
   final List<ChecklistItem> checklistItems;
@@ -76,6 +80,7 @@ class PrepSection {
     this.videoPath = '',
     this.videoMime = '',
     this.videoSizeBytes = 0,
+    this.videoThumbnailPath = '',
     required this.createdAt,
     required this.updatedAt,
     this.checklistItems = const [],
@@ -118,6 +123,8 @@ class PrepSection {
       videoSizeBytes: videoPath.isEmpty
           ? 0
           : (json['video_size_bytes'] as num?)?.toInt() ?? 0,
+      videoThumbnailPath: normalizeMediaStoragePath(
+          json['video_thumbnail_path'] as String?),
       createdAt: DateTime.tryParse(json['created_at'] as String? ?? '') ??
           DateTime.now(),
       updatedAt: DateTime.tryParse(json['updated_at'] as String? ?? '') ??
@@ -224,6 +231,7 @@ class PrepSection {
     String? videoPath,
     String? videoMime,
     int? videoSizeBytes,
+    String? videoThumbnailPath,
     List<ChecklistItem>? checklistItems,
     List<Attachment>? attachments,
   }) {
@@ -259,6 +267,7 @@ class PrepSection {
       videoPath: videoPath ?? this.videoPath,
       videoMime: videoMime ?? this.videoMime,
       videoSizeBytes: videoSizeBytes ?? this.videoSizeBytes,
+      videoThumbnailPath: videoThumbnailPath ?? this.videoThumbnailPath,
       createdAt: createdAt,
       updatedAt: updatedAt,
       checklistItems: checklistItems ?? this.checklistItems,

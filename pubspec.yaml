@@ -57,6 +57,17 @@ dependencies:
   # HTTP client (works on web + mobile for PDF thumbnail downloads)
   http: ^1.2.0
 
+  # Pure-Dart image decode/resize/encode. Used to build the 480px JPEG
+  # thumbnails stored beside every original, on web and mobile alike (no
+  # native plugin, so it needs no platform guarding).
+  image: ^4.13.1
+
+  # Browser API bindings. Only reached from web_video_poster_web.dart, which is
+  # pulled in by a conditional import (dart.library.js_interop), so the mobile
+  # build never compiles it. Used to grab a poster frame from a video clip in
+  # the browser, where there is no on-device compressor to run.
+  web: ^1.1.2
+
   package_info_plus: ^9.0.1
   share_plus: ^12.0.2
   printing: ^5.15.1

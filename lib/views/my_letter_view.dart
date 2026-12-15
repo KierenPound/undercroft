@@ -11,7 +11,13 @@ import 'package:video_player/video_player.dart';
 
 import '../repositories/sections_repository.dart';
 import '../services/estate_service.dart';
+import '../services/media_pipeline.dart';
 import '../services/video_compression_service.dart';
+// Web-only poster capture, kept behind a conditional import so the mobile build
+// never pulls in `package:web`. On mobile this resolves to a stub that returns
+// null; the real frame grab lives in the browser implementation.
+import '../services/web_video_poster_stub.dart'
+    if (dart.library.js_interop) '../services/web_video_poster_web.dart';
 import '../theme/app_palette.dart';
 import 'biometric_lock_gate.dart';
 
@@ -376,6 +382,49 @@ class _VideoToYouSectionState extends ConsumerState<_VideoToYouSection> {
     }
     if (picked == null) return;
 
+    if (kIsWeb) {
+      // The browser has no on-device compressor and no filesystem: validate
+      // the picked clip against the web ceiling and send the bytes as they
+      // are. A poster frame is grabbed here instead, from the bytes already in
+      // hand, so a web upload matches the mobile one.
+      final Uint8List bytes;
+      try {
+        bytes = await picked.readAsBytes();
+      } catch (_) {
+        _showMessage('Could not read that video.');
+        return;
+      }
+      try {
+        MediaPipeline.validateWebVideoSize(bytes.length);
+      } on ArgumentError {
+        _showMessage(
+          'That video is over the 100 MB limit. Try a shorter or smaller clip.',
+        );
+        return;
+      }
+      final mimeType = _resolveMimeType(picked);
+      // Best effort: a null result just means no preview, never a failed save.
+      final thumbnail = await grabWebVideoPoster(bytes, mimeType: mimeType);
+      if (!mounted) return;
+      setState(() => _busy = true);
+      try {
+        await ref.read(sectionsRepositoryProvider).uploadSectionVideo(
+              section: section,
+              bytes: bytes,
+              mimeType: mimeType,
+              fileExtension: _resolveExtension(picked, mimeType),
+              thumbnailBytes: thumbnail,
+            );
+        ref.invalidate(sectionProvider(widget.sectionId));
+        _showMessage('Your video has been saved.');
+      } catch (_) {
+        _showMessage('Sorry, the video could not be saved. Please try again.');
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+      return;
+    }
+
     // Measure on disk rather than by reading the clip into memory: reading a
     // large video just to weigh it would hold the whole thing in RAM for
     // nothing.
@@ -444,6 +493,11 @@ class _VideoToYouSectionState extends ConsumerState<_VideoToYouSection> {
       if (!mounted) return;
 
       final mimeType = _resolveMimeType(finalFile);
+      // Grab a poster frame from the file that is going up, while it still
+      // exists on disk. Web skipped this branch entirely.
+      final thumbnail =
+          await ref.read(mediaPipelineProvider).videoPoster(prepared.path);
+      if (!mounted) return;
 
       setState(() => _busy = true);
       try {
@@ -452,6 +506,7 @@ class _VideoToYouSectionState extends ConsumerState<_VideoToYouSection> {
               bytes: bytes,
               mimeType: mimeType,
               fileExtension: _resolveExtension(finalFile, mimeType),
+              thumbnailBytes: thumbnail,
             );
         ref.invalidate(sectionProvider(widget.sectionId));
         _showMessage('Your video has been saved.');
@@ -524,6 +579,8 @@ class _VideoToYouSectionState extends ConsumerState<_VideoToYouSection> {
   Widget build(BuildContext context) {
     final asyncSection = ref.watch(sectionProvider(widget.sectionId));
     final videoPath = asyncSection.valueOrNull?.videoPath ?? '';
+    final videoThumbnailPath =
+        asyncSection.valueOrNull?.videoThumbnailPath ?? '';
     final hasVideo = videoPath.isNotEmpty;
 
     return Container(
@@ -574,6 +631,7 @@ class _VideoToYouSectionState extends ConsumerState<_VideoToYouSection> {
                             ? _VideoPlayerBox(
                                 key: ValueKey(videoPath),
                                 storagePath: videoPath,
+                                thumbnailPath: videoThumbnailPath,
                               )
                             : const _EmptyVideoBox(),
                       ),
@@ -800,13 +858,19 @@ class _EmptyVideoBox extends StatelessWidget {
   }
 }
 
-/// Plays the stored clip inline, fetching a signed URL for its private
-/// Storage object on first build. Keyed by storage path, so replacing the
-/// video builds a fresh state and reloads.
+/// Shows a stored poster frame until the viewer presses play, then fetches and
+/// plays the clip. The poster and the (often much larger) video are separate R2
+/// objects, so the video is only downloaded once it is actually wanted. Keyed
+/// by storage path, so replacing the video builds a fresh state.
 class _VideoPlayerBox extends ConsumerStatefulWidget {
   final String storagePath;
+  final String thumbnailPath;
 
-  const _VideoPlayerBox({super.key, required this.storagePath});
+  const _VideoPlayerBox({
+    super.key,
+    required this.storagePath,
+    this.thumbnailPath = '',
+  });
 
   @override
   ConsumerState<_VideoPlayerBox> createState() => _VideoPlayerBoxState();
@@ -815,13 +879,37 @@ class _VideoPlayerBox extends ConsumerStatefulWidget {
 class _VideoPlayerBoxState extends ConsumerState<_VideoPlayerBox> {
   VideoPlayerController? _videoController;
   ChewieController? _chewieController;
-  bool _loading = true;
+
+  /// True once play has been pressed; until then only the poster is shown.
+  bool _started = false;
+  bool _loading = false;
   bool _failed = false;
+
+  String _posterUrl = '';
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _resolvePoster();
+  }
+
+  Future<void> _resolvePoster() async {
+    if (widget.thumbnailPath.isEmpty) return;
+    try {
+      final url = await ref
+          .read(sectionsRepositoryProvider)
+          .signedVideoUrl(widget.thumbnailPath);
+      if (mounted && url.isNotEmpty) setState(() => _posterUrl = url);
+    } catch (_) {}
+  }
+
+  Future<void> _start() async {
+    if (_started) return;
+    setState(() {
+      _started = true;
+      _loading = true;
+    });
+    await _load();
   }
 
   Future<void> _load() async {
@@ -893,6 +981,8 @@ class _VideoPlayerBoxState extends ConsumerState<_VideoPlayerBox> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_started) return _posterView();
+
     final controller = _chewieController;
 
     if (_loading) {
@@ -922,6 +1012,58 @@ class _VideoPlayerBoxState extends ConsumerState<_VideoPlayerBox> {
     }
 
     return _VideoFrame(child: Chewie(controller: controller));
+  }
+
+  /// The poster shown before playback: the stored thumbnail when there is one,
+  /// otherwise a neutral movie placeholder, with a play button over the top.
+  Widget _posterView() {
+    return _VideoFrame(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (_posterUrl.isNotEmpty)
+            Image.network(
+              _posterUrl,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const _VideoPosterPlaceholder(),
+            )
+          else
+            const _VideoPosterPlaceholder(),
+          Positioned.fill(
+            child: Material(
+              color: Colors.black.withValues(alpha: 0.2),
+              child: InkWell(
+                onTap: _start,
+                child: const Center(
+                  child: Icon(
+                    Icons.play_circle_fill,
+                    size: 56,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown on the poster frame when no thumbnail is stored — for example a clip
+/// uploaded from the browser, where no poster is produced.
+class _VideoPosterPlaceholder extends StatelessWidget {
+  const _VideoPosterPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Center(
+      child: Icon(
+        Icons.movie_creation_outlined,
+        size: 40,
+        color: Colors.white54,
+      ),
+    );
   }
 }
 

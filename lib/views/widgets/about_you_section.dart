@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../models/about_you.dart';
 import '../../repositories/about_you_repository.dart';
+import '../../services/media_pipeline.dart';
 import '../../theme/app_palette.dart';
 import '../biometric_lock_gate.dart';
 
@@ -291,6 +292,8 @@ class _AboutYouCardState extends ConsumerState<_AboutYouCard>
         doc: doc,
         bytes: bytes,
         mimeType: picked.mimeType ?? 'image/jpeg',
+        thumbnailBytes:
+            ref.read(mediaPipelineProvider).thumbnailForImage(bytes),
       );
       if (!mounted) return;
       setState(() {
@@ -542,7 +545,9 @@ class _AboutYouCardState extends ConsumerState<_AboutYouCard>
               clipBehavior: Clip.antiAlias,
               child: hasImage
                   ? Image.network(
-                      _entry.downloadUrlFor(doc),
+                      _entry.thumbnailUrlFor(doc).isNotEmpty
+                          ? _entry.thumbnailUrlFor(doc)
+                          : _entry.downloadUrlFor(doc),
                       fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => Center(
                         child: Icon(Icons.broken_image_outlined,

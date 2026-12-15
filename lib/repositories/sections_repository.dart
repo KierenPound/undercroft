@@ -11,15 +11,29 @@ import '../models/prep_section.dart';
 import '../services/estate_service.dart';
 import '../services/media_storage_service.dart';
 
-String _safeObjectFileName(String value) {
-  var name = value.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
-  name = name.replaceAll('..', '_').replaceAll(RegExp(r'^\.+'), '');
-  if (name.isEmpty || name == '.') return 'file';
-  return name.length <= 180 ? name : name.substring(0, 180);
-}
-
 String _safeVideoExtension(String value) =>
     RegExp(r'^\.[A-Za-z0-9]{1,8}$').hasMatch(value) ? value : '.mp4';
+
+/// Object extension for an uploaded original: the (already safe) extension on
+/// [fileName] when there is one, otherwise one derived from [mimeType].
+String _objectExtension(String fileName, String mimeType) {
+  final dot = fileName.lastIndexOf('.');
+  if (dot >= 0 && dot < fileName.length - 1) {
+    final ext = fileName.substring(dot).toLowerCase();
+    if (RegExp(r'^\.[a-z0-9]{1,8}$').hasMatch(ext)) return ext;
+  }
+  switch (mimeType) {
+    case 'application/pdf':
+      return '.pdf';
+    case 'image/png':
+      return '.png';
+    case 'image/heic':
+    case 'image/heif':
+      return '.heic';
+    default:
+      return '.jpg';
+  }
+}
 
 class SectionsRepository {
   final SupabaseClient _client;
@@ -198,8 +212,15 @@ class SectionsRepository {
     for (var i = 0; i < attachments.length; i++) {
       final a = attachments[i];
       try {
+        var thumbnailUrl = '';
+        if (a.thumbnailPath.isNotEmpty) {
+          try {
+            thumbnailUrl = await _mediaStorage.getDownloadUrl(a.thumbnailPath);
+          } catch (_) {}
+        }
         attachments[i] = a.copyWith(
           downloadUrl: await _mediaStorage.getDownloadUrl(a.storagePath),
+          thumbnailUrl: thumbnailUrl,
         );
       } catch (_) {}
     }
@@ -214,58 +235,103 @@ class SectionsRepository {
     required AttachmentType type,
     required Uint8List bytes,
     required String mimeType,
+    Uint8List? thumbnailBytes,
   }) async {
     if (bytes.length > maxAttachmentBytes) {
       throw ArgumentError('Attachment exceeds the maximum file size.');
     }
 
-    final relativePath = 'sections/$sectionId/'
-        '${DateTime.now().millisecondsSinceEpoch}_${_safeObjectFileName(fileName)}';
-    final path = '$estateId/$relativePath';
-
-    // Record the row first and remove it again if the R2 upload fails.
+    // Record the row first so we have an id to name the objects after, and
+    // remove it again if any upload fails.
     final data = await _client
         .from('attachments')
         .insert({
           'section_id': sectionId,
           'file_name': fileName,
           'type': type.name,
-          'storage_path': path,
+          'storage_path': '',
           'download_url': '',
+          'thumbnail_path': '',
           'file_size': bytes.length,
         })
         .select()
         .single();
 
+    final id = data['id'] as String;
+    final extension = _objectExtension(fileName, mimeType);
+    // Originals go under `originals/`, previews under `thumbs/`; both sit
+    // under the estate prefix so access control and estate-wide deletes keep
+    // working.
+    final originalRelativePath = 'originals/$id$extension';
+    final thumbnailRelativePath = 'thumbs/$id.jpg';
+
+    final uploadedKeys = <String>[];
     try {
-      await _mediaStorage.uploadBytes(
+      final originalKey = await _mediaStorage.uploadBytes(
         estateId: estateId,
-        relativePath: relativePath,
+        relativePath: originalRelativePath,
         contentType: mimeType,
         bytes: bytes,
       );
-    } catch (_) {
+      uploadedKeys.add(originalKey);
+
+      var thumbnailKey = '';
+      if (thumbnailBytes != null) {
+        thumbnailKey = await _mediaStorage.uploadBytes(
+          estateId: estateId,
+          relativePath: thumbnailRelativePath,
+          contentType: 'image/jpeg',
+          bytes: thumbnailBytes,
+        );
+        uploadedKeys.add(thumbnailKey);
+      }
+
+      await _client.from('attachments').update({
+        'storage_path': originalKey,
+        'thumbnail_path': thumbnailKey,
+      }).eq('id', id);
+
+      var downloadUrl = '';
+      var thumbnailUrl = '';
       try {
-        await _client
-            .from('attachments')
-            .delete()
-            .eq('id', data['id'] as String);
+        downloadUrl = await _mediaStorage.getDownloadUrl(originalKey);
+      } catch (_) {}
+      if (thumbnailKey.isNotEmpty) {
+        try {
+          thumbnailUrl = await _mediaStorage.getDownloadUrl(thumbnailKey);
+        } catch (_) {}
+      }
+
+      return Attachment.fromJson({
+        ...data,
+        'storage_path': originalKey,
+        'thumbnail_path': thumbnailKey,
+      }).copyWith(downloadUrl: downloadUrl, thumbnailUrl: thumbnailUrl);
+    } catch (_) {
+      if (uploadedKeys.isNotEmpty) {
+        try {
+          await _mediaStorage.deleteKeys(uploadedKeys);
+        } catch (_) {}
+      }
+      try {
+        await _client.from('attachments').delete().eq('id', id);
       } catch (_) {}
       rethrow;
     }
-
-    var downloadUrl = '';
-    try {
-      downloadUrl = await _mediaStorage.getDownloadUrl(path);
-    } catch (_) {}
-    return Attachment.fromJson(data).copyWith(downloadUrl: downloadUrl);
   }
 
   Future<void> deleteAttachment(Attachment attachment) async {
-    if (attachment.storagePath.isNotEmpty &&
-        !isLegacySupabaseStoragePath(attachment.storagePath)) {
+    final keys = <String>[
+      if (attachment.storagePath.isNotEmpty &&
+          !isLegacySupabaseStoragePath(attachment.storagePath))
+        attachment.storagePath,
+      if (attachment.thumbnailPath.isNotEmpty &&
+          !isLegacySupabaseStoragePath(attachment.thumbnailPath))
+        attachment.thumbnailPath,
+    ];
+    if (keys.isNotEmpty) {
       try {
-        await _mediaStorage.deleteKeys([attachment.storagePath]);
+        await _mediaStorage.deleteKeys(keys);
       } catch (_) {}
     }
     await _client.from('attachments').delete().eq('id', attachment.id);
@@ -273,29 +339,40 @@ class SectionsRepository {
 
   static const int maxVideoBytes = 150 * 1024 * 1024;
 
-  /// Uploads the "My Video to You" clip and points the section row at it.
+  /// Uploads the "My Video to You" clip — and, on mobile, its poster frame —
+  /// then points the section row at both.
   ///
-  /// The row is moved to the new R2 key before upload, then restored if the
-  /// upload fails. On success the superseded R2 object is deleted.
+  /// The row is moved to the new R2 keys before upload, then restored if the
+  /// upload fails. On success the superseded R2 objects are deleted.
   Future<PrepSection> uploadSectionVideo({
     required PrepSection section,
     required Uint8List bytes,
     required String mimeType,
     required String fileExtension,
+    Uint8List? thumbnailBytes,
   }) async {
-    final relativePath = 'sections/${section.id}/'
-        'video_${DateTime.now().millisecondsSinceEpoch}'
-        '${_safeVideoExtension(fileExtension)}';
+    final token =
+        'video_${section.id}_${DateTime.now().millisecondsSinceEpoch}';
+    final relativePath = 'originals/$token${_safeVideoExtension(fileExtension)}';
     final path = '${section.estateId}/$relativePath';
+    final hasThumbnail = thumbnailBytes != null;
+    final thumbnailRelativePath = 'thumbs/$token.jpg';
+    final thumbnailPath =
+        hasThumbnail ? '${section.estateId}/$thumbnailRelativePath' : '';
+
     final previousPath = normalizeMediaStoragePath(section.videoPath);
+    final previousThumbnailPath =
+        normalizeMediaStoragePath(section.videoThumbnailPath);
 
     await _client.from('sections').update({
       'video_path': path,
       'video_mime': mimeType,
       'video_size_bytes': bytes.length,
+      'video_thumbnail_path': thumbnailPath,
       'updated_at': DateTime.now().toIso8601String(),
     }).eq('id', section.id);
 
+    final uploadedKeys = <String>[];
     try {
       await _mediaStorage.uploadBytes(
         estateId: section.estateId,
@@ -303,20 +380,42 @@ class SectionsRepository {
         contentType: mimeType,
         bytes: bytes,
       );
+      uploadedKeys.add(path);
+      if (hasThumbnail) {
+        await _mediaStorage.uploadBytes(
+          estateId: section.estateId,
+          relativePath: thumbnailRelativePath,
+          contentType: 'image/jpeg',
+          bytes: thumbnailBytes,
+        );
+        uploadedKeys.add(thumbnailPath);
+      }
     } catch (_) {
+      if (uploadedKeys.isNotEmpty) {
+        try {
+          await _mediaStorage.deleteKeys(uploadedKeys);
+        } catch (_) {}
+      }
       try {
         await _client.from('sections').update({
           'video_path': previousPath,
           'video_mime': section.videoMime,
           'video_size_bytes': section.videoSizeBytes,
+          'video_thumbnail_path': previousThumbnailPath,
         }).eq('id', section.id);
       } catch (_) {}
       rethrow;
     }
 
-    if (previousPath.isNotEmpty && previousPath != path) {
+    final stale = <String>[
+      if (previousPath.isNotEmpty && previousPath != path) previousPath,
+      if (previousThumbnailPath.isNotEmpty &&
+          previousThumbnailPath != thumbnailPath)
+        previousThumbnailPath,
+    ];
+    if (stale.isNotEmpty) {
       try {
-        await _mediaStorage.deleteKeys([previousPath]);
+        await _mediaStorage.deleteKeys(stale);
       } catch (_) {}
     }
 
@@ -324,27 +423,41 @@ class SectionsRepository {
       videoPath: path,
       videoMime: mimeType,
       videoSizeBytes: bytes.length,
+      videoThumbnailPath: thumbnailPath,
     );
   }
 
-  /// Clears the "My Video to You" clip and removes the underlying object.
+  /// Clears the "My Video to You" clip and removes the underlying objects.
   Future<PrepSection> deleteSectionVideo(PrepSection section) async {
     final path = section.videoPath;
+    final thumbnailPath = section.videoThumbnailPath;
 
     await _client.from('sections').update({
       'video_path': '',
       'video_mime': '',
       'video_size_bytes': 0,
+      'video_thumbnail_path': '',
       'updated_at': DateTime.now().toIso8601String(),
     }).eq('id', section.id);
 
-    if (path.isNotEmpty && !isLegacySupabaseStoragePath(path)) {
+    final keys = <String>[
+      if (path.isNotEmpty && !isLegacySupabaseStoragePath(path)) path,
+      if (thumbnailPath.isNotEmpty &&
+          !isLegacySupabaseStoragePath(thumbnailPath))
+        thumbnailPath,
+    ];
+    if (keys.isNotEmpty) {
       try {
-        await _mediaStorage.deleteKeys([path]);
+        await _mediaStorage.deleteKeys(keys);
       } catch (_) {}
     }
 
-    return section.copyWith(videoPath: '', videoMime: '', videoSizeBytes: 0);
+    return section.copyWith(
+      videoPath: '',
+      videoMime: '',
+      videoSizeBytes: 0,
+      videoThumbnailPath: '',
+    );
   }
 
   /// Resolves a signed URL for the section clip, or returns empty when absent.

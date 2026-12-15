@@ -13,6 +13,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/attachment.dart';
 import '../../repositories/sections_repository.dart';
+import '../../services/media_pipeline.dart';
 import '../../utils/log.dart';
 import '../biometric_lock_gate.dart';
 
@@ -117,6 +118,7 @@ class _AttachmentsSectionState extends ConsumerState<AttachmentsSection> {
 
     setState(() => _uploading = true);
     final repo = ref.read(sectionsRepositoryProvider);
+    final pipeline = ref.read(mediaPipelineProvider);
 
     for (final file in picked) {
       try {
@@ -137,6 +139,7 @@ class _AttachmentsSectionState extends ConsumerState<AttachmentsSection> {
           type: AttachmentType.photo,
           bytes: bytes,
           mimeType: mimeType,
+          thumbnailBytes: pipeline.thumbnailForImage(bytes),
         );
       } catch (_) {
         if (mounted) {
@@ -165,6 +168,7 @@ class _AttachmentsSectionState extends ConsumerState<AttachmentsSection> {
 
     setState(() => _uploading = true);
     final repo = ref.read(sectionsRepositoryProvider);
+    final pipeline = ref.read(mediaPipelineProvider);
 
     for (final file in result.files) {
       try {
@@ -176,6 +180,9 @@ class _AttachmentsSectionState extends ConsumerState<AttachmentsSection> {
             : ext == 'png'
                 ? 'image/png'
                 : 'image/jpeg';
+        final thumbnailBytes = type == AttachmentType.pdf
+            ? await pipeline.thumbnailForPdf(bytes)
+            : pipeline.thumbnailForImage(bytes);
         await repo.uploadAttachment(
           sectionId: widget.sectionId,
           estateId: widget.estateId,
@@ -183,6 +190,7 @@ class _AttachmentsSectionState extends ConsumerState<AttachmentsSection> {
           type: type,
           bytes: bytes,
           mimeType: mime,
+          thumbnailBytes: thumbnailBytes,
         );
       } on _AttachmentTooLargeException {
         _showTooLarge(file.name);
@@ -417,34 +425,8 @@ class _AttachmentCard extends StatelessWidget {
                     border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
                   ),
                   child: attachment.type == AttachmentType.pdf
-                      ? (attachment.downloadUrl.isNotEmpty
-                          ? _PdfThumbnail(
-                              url: attachment.downloadUrl,
-                              width: 140,
-                              height: 140,
-                            )
-                          : const Center(
-                              child: Icon(Icons.picture_as_pdf,
-                                  size: 48, color: Colors.orange),
-                            ))
-                      : (attachment.downloadUrl.isNotEmpty
-                          ? ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: Image.network(
-                                attachment.downloadUrl,
-                                fit: BoxFit.cover,
-                                width: 140,
-                                height: 140,
-                                errorBuilder: (_, __, ___) => Center(
-                                  child: Icon(Icons.photo,
-                                      size: 48, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                                ),
-                              ),
-                            )
-                          : Center(
-                              child: Icon(Icons.photo,
-                                  size: 48, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                            )),
+                      ? _pdfPreview(context)
+                      : _photoPreview(context),
                 ),
               ),
               Positioned(
@@ -521,6 +503,59 @@ class _AttachmentCard extends StatelessWidget {
       ),
     );
   }
+
+  /// The stored JPEG preview, falling back to rendering the PDF's first page
+  /// on the fly for rows uploaded before previews existed.
+  Widget _pdfPreview(BuildContext context) {
+    if (attachment.thumbnailUrl.isNotEmpty) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Image.network(
+          attachment.thumbnailUrl,
+          fit: BoxFit.cover,
+          width: 140,
+          height: 140,
+          errorBuilder: (_, __, ___) => _pdfFallback(),
+        ),
+      );
+    }
+    if (attachment.downloadUrl.isNotEmpty) {
+      return _PdfThumbnail(
+        url: attachment.downloadUrl,
+        width: 140,
+        height: 140,
+      );
+    }
+    return _pdfFallback();
+  }
+
+  Widget _pdfFallback() => const Center(
+        child: Icon(Icons.picture_as_pdf, size: 48, color: Colors.orange),
+      );
+
+  /// The stored JPEG preview for a photo, falling back to the full image and
+  /// then a placeholder.
+  Widget _photoPreview(BuildContext context) {
+    final url = attachment.thumbnailUrl.isNotEmpty
+        ? attachment.thumbnailUrl
+        : attachment.downloadUrl;
+    if (url.isEmpty) return _photoFallback(context);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Image.network(
+        url,
+        fit: BoxFit.cover,
+        width: 140,
+        height: 140,
+        errorBuilder: (_, __, ___) => _photoFallback(context),
+      ),
+    );
+  }
+
+  Widget _photoFallback(BuildContext context) => Center(
+        child: Icon(Icons.photo,
+            size: 48, color: Theme.of(context).colorScheme.onSurfaceVariant),
+      );
 }
 
 class _PdfThumbnail extends StatefulWidget {

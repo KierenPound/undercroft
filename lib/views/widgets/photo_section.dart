@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../models/attachment.dart';
 import '../../repositories/sections_repository.dart';
 import '../../services/estate_service.dart';
+import '../../services/media_pipeline.dart';
 import '../../services/photo_cache_service.dart';
 import '../../theme/app_palette.dart';
 import '../biometric_lock_gate.dart';
@@ -100,6 +101,7 @@ class _PhotoSectionState extends ConsumerState<PhotoSection> {
         type: AttachmentType.photo,
         bytes: bytes,
         mimeType: mimeType,
+        thumbnailBytes: ref.read(mediaPipelineProvider).thumbnailForImage(bytes),
       );
       if (mounted) {
         // ignore: unused_result

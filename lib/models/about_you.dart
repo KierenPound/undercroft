@@ -17,6 +17,15 @@ class AboutYou {
   final String passportStoragePath;
   final String passportDownloadUrl;
   final int passportFileSize;
+
+  /// R2 keys of the small JPEG previews shown in the document slots, empty when
+  /// none could be generated.
+  final String passportThumbnailPath;
+  final String licenceThumbnailPath;
+
+  /// Signed URLs for the previews, resolved on fetch.
+  final String passportThumbnailUrl;
+  final String licenceThumbnailUrl;
   final String licenceStoragePath;
   final String licenceDownloadUrl;
   final int licenceFileSize;
@@ -31,9 +40,13 @@ class AboutYou {
     this.passportStoragePath = '',
     this.passportDownloadUrl = '',
     this.passportFileSize = 0,
+    this.passportThumbnailPath = '',
+    this.passportThumbnailUrl = '',
     this.licenceStoragePath = '',
     this.licenceDownloadUrl = '',
     this.licenceFileSize = 0,
+    this.licenceThumbnailPath = '',
+    this.licenceThumbnailUrl = '',
     required this.createdAt,
   });
 
@@ -53,11 +66,15 @@ class AboutYou {
       passportFileSize: passportPath.isEmpty
           ? 0
           : (json['passport_file_size'] as num?)?.toInt() ?? 0,
+      passportThumbnailPath: normalizeMediaStoragePath(
+          json['passport_thumbnail_path'] as String?),
       licenceStoragePath: licencePath,
       licenceDownloadUrl: '',
       licenceFileSize: licencePath.isEmpty
           ? 0
           : (json['licence_file_size'] as num?)?.toInt() ?? 0,
+      licenceThumbnailPath: normalizeMediaStoragePath(
+          json['licence_thumbnail_path'] as String?),
       createdAt: DateTime.tryParse(json['created_at'] as String? ?? '') ??
           DateTime.now(),
     );
@@ -80,9 +97,11 @@ class AboutYou {
       'passport_storage_path': passportStoragePath,
       'passport_download_url': '',
       'passport_file_size': passportFileSize,
+      'passport_thumbnail_path': passportThumbnailPath,
       'licence_storage_path': licenceStoragePath,
       'licence_download_url': '',
       'licence_file_size': licenceFileSize,
+      'licence_thumbnail_path': licenceThumbnailPath,
     };
   }
 
@@ -94,6 +113,16 @@ class AboutYou {
   int fileSizeFor(AboutYouDocument doc) =>
       doc == AboutYouDocument.passport ? passportFileSize : licenceFileSize;
 
+  String thumbnailPathFor(AboutYouDocument doc) =>
+      doc == AboutYouDocument.passport
+          ? passportThumbnailPath
+          : licenceThumbnailPath;
+
+  String thumbnailUrlFor(AboutYouDocument doc) =>
+      doc == AboutYouDocument.passport
+          ? passportThumbnailUrl
+          : licenceThumbnailUrl;
+
   bool hasDocument(AboutYouDocument doc) =>
       storagePathFor(doc).isNotEmpty && downloadUrlFor(doc).isNotEmpty;
 
@@ -102,23 +131,30 @@ class AboutYou {
           ? passportDownloadUrl
           : licenceDownloadUrl;
 
-  /// Returns a copy with one document slot replaced (path, URL and size).
+  /// Returns a copy with one document slot replaced (path, URL, size and
+  /// preview keys).
   AboutYou withDocument(
     AboutYouDocument doc, {
     required String storagePath,
     required String downloadUrl,
     required int fileSize,
+    String thumbnailPath = '',
+    String thumbnailUrl = '',
   }) {
     return doc == AboutYouDocument.passport
         ? copyWith(
             passportStoragePath: storagePath,
             passportDownloadUrl: downloadUrl,
             passportFileSize: fileSize,
+            passportThumbnailPath: thumbnailPath,
+            passportThumbnailUrl: thumbnailUrl,
           )
         : copyWith(
             licenceStoragePath: storagePath,
             licenceDownloadUrl: downloadUrl,
             licenceFileSize: fileSize,
+            licenceThumbnailPath: thumbnailPath,
+            licenceThumbnailUrl: thumbnailUrl,
           );
   }
 
@@ -129,11 +165,15 @@ class AboutYou {
               passportStoragePath: '',
               passportDownloadUrl: '',
               passportFileSize: 0,
+              passportThumbnailPath: '',
+              passportThumbnailUrl: '',
             )
           : copyWith(
               licenceStoragePath: '',
               licenceDownloadUrl: '',
               licenceFileSize: 0,
+              licenceThumbnailPath: '',
+              licenceThumbnailUrl: '',
             );
 
   AboutYou copyWith({
@@ -143,9 +183,13 @@ class AboutYou {
     String? passportStoragePath,
     String? passportDownloadUrl,
     int? passportFileSize,
+    String? passportThumbnailPath,
+    String? passportThumbnailUrl,
     String? licenceStoragePath,
     String? licenceDownloadUrl,
     int? licenceFileSize,
+    String? licenceThumbnailPath,
+    String? licenceThumbnailUrl,
   }) {
     return AboutYou(
       aboutYouId: aboutYouId,
@@ -156,9 +200,14 @@ class AboutYou {
       passportStoragePath: passportStoragePath ?? this.passportStoragePath,
       passportDownloadUrl: passportDownloadUrl ?? this.passportDownloadUrl,
       passportFileSize: passportFileSize ?? this.passportFileSize,
+      passportThumbnailPath:
+          passportThumbnailPath ?? this.passportThumbnailPath,
+      passportThumbnailUrl: passportThumbnailUrl ?? this.passportThumbnailUrl,
       licenceStoragePath: licenceStoragePath ?? this.licenceStoragePath,
       licenceDownloadUrl: licenceDownloadUrl ?? this.licenceDownloadUrl,
       licenceFileSize: licenceFileSize ?? this.licenceFileSize,
+      licenceThumbnailPath: licenceThumbnailPath ?? this.licenceThumbnailPath,
+      licenceThumbnailUrl: licenceThumbnailUrl ?? this.licenceThumbnailUrl,
       createdAt: createdAt,
     );
   }

@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../models/attachment.dart';
 import '../../repositories/sections_repository.dart';
 import '../../services/estate_service.dart';
+import '../../services/media_pipeline.dart';
 import '../../theme/app_palette.dart';
 import '../biometric_lock_gate.dart';
 import 'attachments_section.dart';
@@ -422,6 +423,7 @@ class _WhatToDoFirstDashboardState extends ConsumerState<WhatToDoFirstDashboard>
         type: AttachmentType.photo,
         bytes: bytes,
         mimeType: mimeType,
+        thumbnailBytes: ref.read(mediaPipelineProvider).thumbnailForImage(bytes),
       );
       if (mounted) {
         // ignore: unused_result
@@ -497,6 +499,7 @@ class _WhatToDoFirstDashboardState extends ConsumerState<WhatToDoFirstDashboard>
         type: AttachmentType.photo,
         bytes: bytes,
         mimeType: mimeType,
+        thumbnailBytes: ref.read(mediaPipelineProvider).thumbnailForImage(bytes),
       );
       if (mounted) {
         // ignore: unused_result
@@ -896,7 +899,9 @@ class _WhatToDoFirstDashboardState extends ConsumerState<WhatToDoFirstDashboard>
                                 child: petAttachment != null &&
                                         petAttachment.downloadUrl.isNotEmpty
                                     ? Image.network(
-                                        petAttachment.downloadUrl,
+                                        petAttachment.thumbnailUrl.isNotEmpty
+                                            ? petAttachment.thumbnailUrl
+                                            : petAttachment.downloadUrl,
                                         fit: BoxFit.cover,
                                         width: double.infinity,
                                         height: double.infinity,
@@ -2009,6 +2014,8 @@ class _WhatToDoFirstDashboardState extends ConsumerState<WhatToDoFirstDashboard>
           type: AttachmentType.photo,
           bytes: bytes,
           mimeType: mimeType,
+          thumbnailBytes:
+              ref.read(mediaPipelineProvider).thumbnailForImage(bytes),
         );
       } catch (_) {
         if (mounted) {
@@ -2235,7 +2242,9 @@ class _WhatToDoFirstDashboardState extends ConsumerState<WhatToDoFirstDashboard>
                   height: 70,
                   width: double.infinity,
                   child: Image.network(
-                    attachment.downloadUrl,
+                    attachment.thumbnailUrl.isNotEmpty
+                        ? attachment.thumbnailUrl
+                        : attachment.downloadUrl,
                     fit: BoxFit.cover,
                     width: double.infinity,
                     errorBuilder: (_, __, ___) => Container(

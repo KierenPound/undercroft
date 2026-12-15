@@ -24,6 +24,15 @@ class Attachment {
   final AttachmentType type;
   final String storagePath;
   final String downloadUrl;
+
+  /// R2 key of the small JPEG preview shown in lists and cards. Empty when no
+  /// thumbnail was generated (an unsupported image format), in which case the
+  /// UI falls back to the original or a placeholder.
+  final String thumbnailPath;
+
+  /// Signed URL for [thumbnailPath], resolved on fetch. Empty when there is no
+  /// preview.
+  final String thumbnailUrl;
   final int fileSize;
   final DateTime createdAt;
 
@@ -34,6 +43,8 @@ class Attachment {
     required this.type,
     required this.storagePath,
     required this.downloadUrl,
+    this.thumbnailPath = '',
+    this.thumbnailUrl = '',
     required this.fileSize,
     required this.createdAt,
   });
@@ -41,6 +52,8 @@ class Attachment {
   factory Attachment.fromJson(Map<String, dynamic> json) {
     final storagePath =
         normalizeMediaStoragePath(json['storage_path'] as String?);
+    final thumbnailPath =
+        normalizeMediaStoragePath(json['thumbnail_path'] as String?);
     final typeStr = (json['type'] as String? ?? 'unknown').toLowerCase();
     AttachmentType type;
     switch (typeStr) {
@@ -61,6 +74,7 @@ class Attachment {
       type: type,
       storagePath: storagePath,
       downloadUrl: '',
+      thumbnailPath: thumbnailPath,
       fileSize: storagePath.isEmpty ? 0 : json['file_size'] as int? ?? 0,
       createdAt: DateTime.tryParse(json['created_at'] as String? ?? '') ??
           DateTime.now(),
@@ -74,6 +88,7 @@ class Attachment {
       'type': type.name,
       'storage_path': storagePath,
       'download_url': '',
+      'thumbnail_path': thumbnailPath,
       'file_size': fileSize,
     };
   }
@@ -85,6 +100,8 @@ class Attachment {
     AttachmentType? type,
     String? storagePath,
     String? downloadUrl,
+    String? thumbnailPath,
+    String? thumbnailUrl,
     int? fileSize,
     DateTime? createdAt,
   }) {
@@ -95,6 +112,8 @@ class Attachment {
       type: type ?? this.type,
       storagePath: storagePath ?? this.storagePath,
       downloadUrl: downloadUrl ?? this.downloadUrl,
+      thumbnailPath: thumbnailPath ?? this.thumbnailPath,
+      thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
       fileSize: fileSize ?? this.fileSize,
       createdAt: createdAt ?? this.createdAt,
     );

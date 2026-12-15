@@ -35,11 +35,29 @@ class AboutYouRepository {
         } catch (_) {}
       }
 
+      if (entry.passportThumbnailPath.isNotEmpty) {
+        try {
+          entry = entry.copyWith(
+            passportThumbnailUrl: await _mediaStorage
+                .getDownloadUrl(entry.passportThumbnailPath),
+          );
+        } catch (_) {}
+      }
+
       if (entry.licenceStoragePath.isNotEmpty) {
         try {
           entry = entry.copyWith(
             licenceDownloadUrl:
                 await _mediaStorage.getDownloadUrl(entry.licenceStoragePath),
+          );
+        } catch (_) {}
+      }
+
+      if (entry.licenceThumbnailPath.isNotEmpty) {
+        try {
+          entry = entry.copyWith(
+            licenceThumbnailUrl:
+                await _mediaStorage.getDownloadUrl(entry.licenceThumbnailPath),
           );
         } catch (_) {}
       }
@@ -68,7 +86,9 @@ class AboutYouRepository {
         .single();
     return AboutYou.fromJson(data).copyWith(
       passportDownloadUrl: entry.passportDownloadUrl,
+      passportThumbnailUrl: entry.passportThumbnailUrl,
       licenceDownloadUrl: entry.licenceDownloadUrl,
+      licenceThumbnailUrl: entry.licenceThumbnailUrl,
     );
   }
 
@@ -77,6 +97,8 @@ class AboutYouRepository {
     await _deleteObjects([
       entry.passportStoragePath,
       entry.licenceStoragePath,
+      entry.passportThumbnailPath,
+      entry.licenceThumbnailPath,
     ]);
     await _client
         .from('about_you')
@@ -84,29 +106,38 @@ class AboutYouRepository {
         .eq('about_you_id', entry.aboutYouId);
   }
 
-  /// Uploads a replacement scan into the given slot.
+  /// Uploads a replacement scan, and its JPEG preview, into the given slot.
   ///
-  /// The row is updated with the new path *before* the bytes go up, and rolled
-  /// back if the upload fails. The previous R2 object is removed once the new
-  /// one lands.
+  /// The row is updated with the new keys *before* the bytes go up, and rolled
+  /// back if the upload fails. The previous R2 objects are removed once the new
+  /// ones land.
   Future<AboutYou> uploadDocument({
     required AboutYou entry,
     required AboutYouDocument doc,
     required Uint8List bytes,
     required String mimeType,
+    Uint8List? thumbnailBytes,
   }) async {
     final previousPath = normalizeMediaStoragePath(entry.storagePathFor(doc));
-    final relativePath = 'about-you/${entry.aboutYouId}/'
-        '${doc.name}_${DateTime.now().millisecondsSinceEpoch}.jpg';
+    final previousThumbnailPath =
+        normalizeMediaStoragePath(entry.thumbnailPathFor(doc));
+    final token = '${doc.name}_${DateTime.now().millisecondsSinceEpoch}';
+    final relativePath = 'originals/${entry.aboutYouId}_$token.jpg';
     final path = '${entry.estateId}/$relativePath';
+    final hasThumbnail = thumbnailBytes != null;
+    final thumbnailRelativePath = 'thumbs/${entry.aboutYouId}_$token.jpg';
+    final thumbnailPath =
+        hasThumbnail ? '${entry.estateId}/$thumbnailRelativePath' : '';
 
     final updated = await update(entry.withDocument(
       doc,
       storagePath: path,
       downloadUrl: '',
       fileSize: bytes.length,
+      thumbnailPath: thumbnailPath,
     ));
 
+    final uploadedKeys = <String>[];
     try {
       await _mediaStorage.uploadBytes(
         estateId: entry.estateId,
@@ -114,7 +145,22 @@ class AboutYouRepository {
         contentType: mimeType,
         bytes: bytes,
       );
+      uploadedKeys.add(path);
+      if (hasThumbnail) {
+        await _mediaStorage.uploadBytes(
+          estateId: entry.estateId,
+          relativePath: thumbnailRelativePath,
+          contentType: 'image/jpeg',
+          bytes: thumbnailBytes,
+        );
+        uploadedKeys.add(thumbnailPath);
+      }
     } catch (_) {
+      if (uploadedKeys.isNotEmpty) {
+        try {
+          await _mediaStorage.deleteKeys(uploadedKeys);
+        } catch (_) {}
+      }
       try {
         await update(entry);
       } catch (_) {}
@@ -124,24 +170,41 @@ class AboutYouRepository {
     if (previousPath.isNotEmpty && previousPath != path) {
       await _deleteObjects([previousPath]);
     }
+    if (previousThumbnailPath.isNotEmpty &&
+        previousThumbnailPath != thumbnailPath) {
+      await _deleteObjects([previousThumbnailPath]);
+    }
 
     var signedUrl = '';
+    var signedThumbnailUrl = '';
     try {
       signedUrl = await _mediaStorage.getDownloadUrl(path);
     } catch (_) {}
+    if (hasThumbnail) {
+      try {
+        signedThumbnailUrl = await _mediaStorage.getDownloadUrl(thumbnailPath);
+      } catch (_) {}
+    }
     return doc == AboutYouDocument.passport
-        ? updated.copyWith(passportDownloadUrl: signedUrl)
-        : updated.copyWith(licenceDownloadUrl: signedUrl);
+        ? updated.copyWith(
+            passportDownloadUrl: signedUrl,
+            passportThumbnailUrl: signedThumbnailUrl,
+          )
+        : updated.copyWith(
+            licenceDownloadUrl: signedUrl,
+            licenceThumbnailUrl: signedThumbnailUrl,
+          );
   }
 
-  /// Clears a document slot and removes the stored object.
+  /// Clears a document slot and removes the stored objects.
   Future<AboutYou> removeDocument({
     required AboutYou entry,
     required AboutYouDocument doc,
   }) async {
     final path = entry.storagePathFor(doc);
+    final thumbnailPath = entry.thumbnailPathFor(doc);
     final updated = await update(entry.withoutDocument(doc));
-    await _deleteObjects([path]);
+    await _deleteObjects([path, thumbnailPath]);
     return updated;
   }
 

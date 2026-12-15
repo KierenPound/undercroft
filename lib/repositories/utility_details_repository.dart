@@ -11,7 +11,7 @@ import '../services/media_storage_service.dart';
 /// Photos of the Gas meter, Electric meter and Stopcock, plus the note that
 /// explains where each one is and how to read it.
 ///
-/// Photos use R2 keys under `utilities/{kind}/`.
+/// Photos use R2 keys under `originals/`, with a JPEG preview under `thumbs/`.
 class UtilityDetailsRepository {
   final SupabaseClient _client;
   final MediaStorageService _mediaStorage;
@@ -30,8 +30,16 @@ class UtilityDetailsRepository {
       final detail = details[i];
       if (detail.storagePath.isEmpty) continue;
       try {
+        var thumbnailUrl = '';
+        if (detail.thumbnailPath.isNotEmpty) {
+          try {
+            thumbnailUrl =
+                await _mediaStorage.getDownloadUrl(detail.thumbnailPath);
+          } catch (_) {}
+        }
         details[i] = detail.copyWith(
           imageUrl: await _mediaStorage.getDownloadUrl(detail.storagePath),
+          thumbnailUrl: thumbnailUrl,
         );
       } catch (_) {}
     }
@@ -57,16 +65,18 @@ class UtilityDetailsRepository {
     );
   }
 
-  /// Replaces the photo for [kind], removing the R2 object it supersedes.
+  /// Replaces the photo for [kind] — and its JPEG preview — removing the R2
+  /// objects they supersede.
   Future<void> uploadImage({
     required String estateId,
     required UtilityKind kind,
     required Uint8List bytes,
     required String mimeType,
+    Uint8List? thumbnailBytes,
   }) async {
     final existing = await _client
         .from(_table)
-        .select('storage_path, file_size')
+        .select('storage_path, thumbnail_path, file_size')
         .eq('estate_id', estateId)
         .eq('kind', kind.dbValue)
         .maybeSingle();
@@ -75,26 +85,36 @@ class UtilityDetailsRepository {
         normalizeMediaStoragePath(existing?['storage_path'] as String?);
     final supersededSize =
         superseded.isEmpty ? 0 : (existing?['file_size'] as int?) ?? 0;
+    final supersededThumbnail =
+        normalizeMediaStoragePath(existing?['thumbnail_path'] as String?);
 
-    final relativePath = 'utilities/${kind.dbValue}/'
-        '${DateTime.now().millisecondsSinceEpoch}_image.jpg';
+    final token =
+        'utility_${kind.dbValue}_${DateTime.now().millisecondsSinceEpoch}';
+    final relativePath = 'originals/$token.jpg';
     final path = '$estateId/$relativePath';
+    final hasThumbnail = thumbnailBytes != null;
+    final thumbnailRelativePath = 'thumbs/$token.jpg';
+    final thumbnailPath =
+        hasThumbnail ? '$estateId/$thumbnailRelativePath' : '';
 
-    Future<void> writePath(String value, int size) =>
+    Future<void> writePath(String value, String thumbnail, int size) =>
         _client.from(_table).upsert(
           {
             'estate_id': estateId,
             'kind': kind.dbValue,
             'storage_path': value,
+            'thumbnail_path': thumbnail,
             'file_size': size,
             'updated_at': DateTime.now().toIso8601String(),
           },
           onConflict: 'estate_id,kind',
         );
 
-    // Point the row at the new key first; restore the old key if upload fails.
-    await writePath(path, bytes.length);
+    // Point the row at the new keys first; restore the old ones if upload
+    // fails.
+    await writePath(path, thumbnailPath, bytes.length);
 
+    final uploadedKeys = <String>[];
     try {
       await _mediaStorage.uploadBytes(
         estateId: estateId,
@@ -102,17 +122,38 @@ class UtilityDetailsRepository {
         contentType: mimeType,
         bytes: bytes,
       );
+      uploadedKeys.add(path);
+      if (hasThumbnail) {
+        await _mediaStorage.uploadBytes(
+          estateId: estateId,
+          relativePath: thumbnailRelativePath,
+          contentType: 'image/jpeg',
+          bytes: thumbnailBytes,
+        );
+        uploadedKeys.add(thumbnailPath);
+      }
     } catch (_) {
+      if (uploadedKeys.isNotEmpty) {
+        try {
+          await _mediaStorage.deleteKeys(uploadedKeys);
+        } catch (_) {}
+      }
       try {
-        await writePath(superseded, supersededSize);
+        await writePath(superseded, supersededThumbnail, supersededSize);
       } catch (_) {}
       rethrow;
     }
 
-    // Only once the replacement is safely uploaded do we drop the old object.
-    if (superseded.isNotEmpty && superseded != path) {
+    // Only once the replacement is safely uploaded do we drop the old objects.
+    final stale = <String>[
+      if (superseded.isNotEmpty && superseded != path) superseded,
+      if (supersededThumbnail.isNotEmpty &&
+          supersededThumbnail != thumbnailPath)
+        supersededThumbnail,
+    ];
+    if (stale.isNotEmpty) {
       try {
-        await _mediaStorage.deleteKeys([superseded]);
+        await _mediaStorage.deleteKeys(stale);
       } catch (_) {}
     }
   }
