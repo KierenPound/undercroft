@@ -4,11 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:undercroft/models/iht_plan.dart';
 import 'package:undercroft/services/iht_calculator.dart';
 
-/// The expected values throughout this file come from running `compute()` in
-/// `site/iht-dashboard.html` — the reference implementation — over the same
-/// scenarios, not from hand arithmetic. If the Dart port and the page disagree,
-/// this test fails, which is the point: the app and the published page must not
-/// drift apart.
+/// The expected values throughout this file were taken from running `compute()`
+/// in `site/iht-dashboard.html` — the reference implementation at the time —
+/// over the same scenarios, never from hand arithmetic. That page has since been
+/// retired, so these figures are the only record left of what the rules produce:
+/// a failure here means the model changed, and it should be checked against the
+/// legislation rather than against another implementation.
 IhtAsset _asset(double value, [String name = 'x']) =>
     IhtAsset(id: 'a', name: name, value: value);
 

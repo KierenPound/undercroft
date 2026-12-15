@@ -3,9 +3,8 @@ import 'package:undercroft/models/iht_plan.dart';
 import 'package:undercroft/services/iht_calculator.dart';
 import 'package:undercroft/views/iht_planner_view.dart';
 
-/// The outcome ladder is drawn by both the app and the published page
-/// (`site/iht-dashboard.html`), which is why the rows live in a plain function:
-/// what they contain can be checked here without pumping the page.
+/// The outcome ladder is why the rows live in a plain function: what they
+/// contain can be checked here without pumping the whole view.
 void main() {
   List<(String, String)> linesFor(IhtPlan plan) =>
       ihtOutcomeLines(plan, IhtCalculator.compute(plan));

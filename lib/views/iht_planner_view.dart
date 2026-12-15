@@ -10,12 +10,13 @@ import '../services/estate_service.dart';
 import '../services/iht_calculator.dart';
 import '../theme/app_palette.dart';
 
-/// The Inheritance Tax & Income Tax Modeller, as an app page.
+/// The Inheritance Tax & Income Tax Modeller.
 ///
-/// This is the app's half of `site/iht-dashboard.html`: same document shape,
-/// same rules, and the same model (`lib/services/iht_calculator.dart`) that the
-/// tests pin. The page loads its document from `localStorage`; this loads it
-/// from Supabase and autosaves it back.
+/// The one implementation, mounted by both entry points: `lib/main.dart` as the
+/// app's `/iht-planner` page, where the plan is loaded from Supabase and
+/// autosaved back to it, and `lib/main_iht.dart` as the public page at
+/// `iht.undercroftvault.com`, where [standalone] is set, there is no account
+/// behind it and nothing is kept.
 class IhtPlannerView extends ConsumerStatefulWidget {
   /// When true the modeller renders without its own [Scaffold]/[AppBar], so the
   /// desktop desk can mount it inside a pane.
@@ -2018,9 +2019,7 @@ String _rate(double value) =>
 /// It is a function rather than an inline list so that the rule below can be
 /// pinned by a test. The bands only earn a row once there is a chargeable estate
 /// for them to relieve — on a fresh model a £325,000 band deducted from a £0
-/// estate reads as though the band itself were a negative figure. The published
-/// page (`site/iht-dashboard.html`) draws the same ladder and holds the same
-/// rule, so the two do not drift apart.
+/// estate reads as though the band itself were a negative figure.
 List<(String, String)> ihtOutcomeLines(IhtPlan plan, IhtResult result) {
   return <(String, String)>[
     ('Gross estate', ihtGbp(result.grossEstate)),

@@ -4,9 +4,10 @@
 --
 -- The document is held whole in `plan` as JSONB rather than being shredded into
 -- columns, because it is a single form the owner fills in and the app only ever
--- reads or writes it as a whole. The shape of that JSON is deliberately the same
--- one the standalone page (`site/iht-dashboard.html`) exports and imports, so a
--- plan can move between the browser and the app without translation.
+-- reads or writes it as a whole. The shape of that JSON is the one the
+-- standalone page (`site/iht-dashboard.html`, since retired) exported and
+-- imported, kept as it was so a document from it still loads without
+-- translation. Comment only — this migration has already been applied.
 --
 -- One row per estate: the UNIQUE constraint on `estate_id` is what lets the app
 -- upsert on autosave instead of hunting for a row id.

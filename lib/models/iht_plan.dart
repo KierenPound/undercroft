@@ -1,10 +1,10 @@
 /// The IHT / income-tax plan for an estate.
 ///
-/// The document shape here is deliberately identical to the standalone page
-/// (`site/iht-dashboard.html`) and to its Export/Import JSON, so a plan can be
-/// exported from the browser, imported into the app, and vice versa. If you
-/// change one, change the other: `test/iht_calculator_test.dart` and
-/// `/tmp`-style reference runs are how the two are kept in step.
+/// The shape is the one the standalone page's Export/Import JSON used
+/// (`site/iht-dashboard.html`, retired 2026-12-16 in favour of the app's own
+/// modeller at `iht.undercroftvault.com`). It is left as it was so a document
+/// exported from that page still loads without translation, and `normalise()`
+/// still accepts a document that predates the current field set.
 ///
 /// The classes are mutable on purpose. This is a form-backed document that the
 /// UI edits row by row, not a table of immutable entities, so copying on every

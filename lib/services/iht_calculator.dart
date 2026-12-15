@@ -4,10 +4,11 @@ import '../models/iht_plan.dart';
 
 /// The inheritance-tax and pension income-tax model.
 ///
-/// This is a direct port of `compute()` in `site/iht-dashboard.html`, kept
-/// deliberately close to it so the two can be compared line by line. It has no
-/// Flutter dependency at all, which is what makes it testable and what makes it
-/// safe on the web build.
+/// This began as a direct port of `compute()` in `site/iht-dashboard.html` and
+/// is now the only copy of the rules: that page was retired once the app's own
+/// modeller was published at `iht.undercroftvault.com`, so there is no second
+/// implementation left to keep in step. It has no Flutter dependency at all,
+/// which is what makes it testable and what makes it safe on the web build.
 ///
 /// The rules it models are the April 2027 regime: unused defined-contribution
 /// pensions count in the estate, the nil-rate band is £325,000 and the residence

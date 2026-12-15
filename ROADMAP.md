@@ -1,6 +1,7 @@
 # UnderCroft — IHT Modeller and web roadmap
 
-Working task list. Phase 1 is built; the rest is not. Tick items off as they land.
+Working task list. Phases 1–3 are built, and so is most of the web work under Phase 4; the rest is not. Tick items off as
+they land.
 
 The order below is deliberate: **get the IHT Modeller working in the iOS/Android app first**, because it is the cheapest
 thing that has to be built anyway, it needs no auth and no payments, and it proves the model in the place the users
@@ -10,8 +11,9 @@ actually are. The web work follows.
 
 ## Phase 1 — IHT Modeller as a real page in the iOS/Android app
 
-The model already exists and is tested in `site/iht-dashboard.html` (single self-contained page, 26 assertions across the
-relief/owner/single-person suites). This phase moves it into the app so it persists per estate.
+The model was first built and tested as the self-contained page `site/iht-dashboard.html` (26 assertions across the
+relief/owner/single-person suites), since retired — see Phase 6. This phase moves it into the app so it persists per
+estate, and the Dart port it produced is now the only copy of the rules.
 
 ### 1.1 Decide the persistence shape
 
@@ -19,7 +21,8 @@ relief/owner/single-person suites). This phase moves it into the app so it persi
       object (`owners[]`, `gifts[]`, `assets[]`, `settings{}`) and will keep changing as the rules move. One row per
       estate also means autosave is an upsert on `estate_id`, with no row id to hunt for.
 - [x] Decided the **document format is shared** with the web page's Export/Import JSON — same shape, same
-      `schema_version`, verified by `test/iht_calculator_test.dart` round-tripping the page's own documents.
+      `schema_version`. The page is gone; the shape survives in `lib/models/iht_plan.dart`, and
+      `test/iht_calculator_test.dart` still round-trips a plan through it.
 - [x] Decided visibility: **any linked member may read it, only owners may write** (the `about_you` / `ad_hoc_data`
       pattern). An executor will need to see the plan; none of them should be quietly re-writing the figures.
       If that is wrong it is a one-line policy change in `0040` — see Open decisions.
@@ -42,17 +45,22 @@ relief/owner/single-person suites). This phase moves it into the app so it persi
       `FutureProvider.autoDispose` pair, following `lib/repositories/ad_hoc_data_repository.dart` and reading
       `estateIdProvider`.
 - [x] `lib/services/iht_calculator.dart` — **pure Dart port of `compute()`**, no Flutter imports, so it is unit
-      testable. This is the single source of truth: the web page must be regenerated from it, not allowed to drift.
+      testable. This is the single source of truth for the rules, and — the page having been retired — the only copy
+      of them.
 - [x] Ported the test assertions into `test/iht_calculator_test.dart` (band transfer, taper relief, PET knock-on,
       NRB/RNRB taper, s.567B pension relief, two-owner cap, single-person spouse exemption). Every expected figure was
-      taken from running the reference page itself, not hand arithmetic, so the two cannot silently diverge.
+      taken from running the reference page itself, not hand arithmetic, so the port could not quietly diverge from
+      it. Those figures are now the only record of what the rules produced.
 - [x] `lib/views/iht_planner_view.dart` — the UI: owners, pensions, residences, cars, savings, gifts, liabilities,
       assumptions, and the outcome panel with the first / second death toggle. Rows are keyed by document id so a
       field cannot lose its text when a sibling row is added or removed.
 - [x] All colour comes from `AppPalette.of(context)` — none of the page's hard-coded sage is copied in, so the other
       five schemes and both brightnesses work.
 - [x] Autosave on change (700 ms debounce, in-flight writes coalesced), the in-app equivalent of the page's
-      `localStorage` autosave, with a Saving / Saved / Not saved chip in the app bar.
+      `localStorage` autosave.
+- [ ] **The save state is not shown.** `_saveState` is set on every load, edit and write and never read: there is no
+      Saving / Saved / Not saved chip in the app bar, and the plan of record (line above) said there was. Either render
+      it or drop the enum — as it stands a failed write is silent.
 - [x] Seed the owners from `about_you` (`lib/models/about_you.dart`) where the names are already recorded — only when
       the plan has never been saved, and only into a blank name, so it can never overwrite a correction.
 - [x] A visible **"Estimates only — not advice"** disclaimer, plus a plain-English note that the April 2027 rules and
@@ -76,14 +84,20 @@ relief/owner/single-person suites). This phase moves it into the app so it persi
 
 ---
 
-## Phase 2 — Publish the standalone IHT page
+## Phase 2 — Publish the standalone IHT page — *retired 2026-12-16, see Phase 6*
+
+**Superseded.** The published modeller is now the app's own Flutter view at `iht.undercroftvault.com`, so the HTML page
+was deleted and the record below is history. Kept because the reasoning still explains how the format and the rules got
+to where they are.
 
 - [x] Deployment: `site/` publishes **automatically via Cloudflare on push** — no workflow or manual
       `wrangler pages deploy` needed. A push to the branch is the deploy.
 - [x] Confirm `site/iht-dashboard.html` is reachable at the intended URL — `https://undercroftvault.com/iht-dashboard`
-      answers 200 with the 45,609-byte planner; `/iht-dashboard.html` answers **308**, Cloudflare Pages' clean-URL
+      answered 200 with the 45,609-byte planner; `/iht-dashboard.html` answers **308**, Cloudflare Pages' clean-URL
       redirect to the extensionless path. (Between the app deploy earlier on 2026-12-13 and the hostname fix, this
-      page was only reachable from stale edge cache — see *Separate the hostnames* under Phase 4 Slice 1.)
+      page was only reachable from stale edge cache — see *Separate the hostnames* under Phase 4 Slice 1.) Both paths
+      now return the 37,482-byte marketing homepage: the page and the file are gone, and the site's catch-all is what
+      answers.
 - [x] **Import/Export already exists** on the page (Export JSON / Import JSON, plus `localStorage` autosave) — verified
       both round-trip against the shared document format from Phase 1. This caught a real drift: the app had moved the
       pension election onto each pot (`IhtAsset.toBeneficiaries`), while the page still had one global
@@ -106,7 +120,9 @@ relief/owner/single-person suites). This phase moves it into the app so it persi
 
 - [x] Add the IHT Modeller to `site/index.html` — done: a nav link (`IHT Modeller`) and a "A free Inheritance Tax
       modeller" section between "What's inside" and "The parts that aren't admin". `energy-dashboard.html` is still
-      not linked from the main page; that is a separate call.
+      not linked from the main page; that is a separate call. On 2026-12-16 both links were repointed at
+      `https://iht.undercroftvault.com/`, and the "No account, nothing to sign up for" bullet was reworded — the new
+      page stores nothing, so "everything stays in your browser" had stopped being true.
 - [x] Match the existing card/section styling and the Sage palette already defined in that page's `:root` — the
       section reuses `.section` / `.section-title` / `.section-lede` / `.panel` / `.trust-list` / `.demo-btn`, so
       there are no new colours or bespoke styles.
@@ -144,6 +160,8 @@ remaining slices, in order:
 - [x] Decide the hostname — `app.undercroftvault.com`, as a custom domain on the app's Pages project. A
       subdomain rather than a path, so the Flutter build needs no `--base-href` and the site and the app deploy
       independently.
+- [x] **A third hostname for the public modeller** — `iht.undercroftvault.com`, on its own Pages project
+      `undercroft-iht-modeller`, built from `lib/main_iht.dart`. See Phase 6.
 - [x] **Separate the hostnames, so the site answers on `undercroftvault.com` and the app on its own subdomain.**
       Found and fixed 2026-12-13. The diagnosis, from the Cloudflare dashboard:
   * The Pages project is named **`undercroft`** (`undercroft-7fv.pages.dev` plus three custom domains) and it is
@@ -287,17 +305,20 @@ cancelled — the checklist is the state a resume starts from.
 
 State to resume from:
 
-- The build number has already moved: `+55` → `+56` on 2026-12-15, as a marker for the web deploy rather than for a
-  store build, so it has to move again. The marketing version is still `1.0.1`.
-- The build on the phone predates the app-lock change (the lock now only engages once there is a signed-in session) and
-  the IHT Modeller owner-row width fixes, so a resume needs `./newappios.sh` before anything is put up for review.
-- The web build carries all of the above, since it is the same code.
+- The build number has already moved twice: `+55` → `+56` on 2026-12-15, as a marker for the web deploy rather than for
+  a store build, then `+56` → `+57` in `d2b67f8` on 2026-12-16 for the app lock and the IHT Modeller owner-row work. The
+  marketing version moved with it, to `1.0.2`.
+- Build 57 was uploaded to TestFlight; whether it is installed on the phone has not been confirmed. If the phone is
+  still on an earlier build it predates the app-lock change (the lock now only engages once there is a signed-in
+  session) and the owner-row width fixes, so check before putting anything up for review.
+- The web build carries all of the above, since it is the same code, and the public modeller at
+  `iht.undercroftvault.com` is that same view again (Phase 6).
 
 Phase 1 adds a whole new page, so this is not a silent update: the new screen has to be described
 for a reviewer, the data-safety / App-Privacy answers re-checked against financial data, and a
 fresh build put through review on both stores.
 
-- [ ] Bump `version` in `pubspec.yaml` (currently `1.0.1+56`) — the `+N` build number has to increase
+- [ ] Bump `version` in `pubspec.yaml` (currently `1.0.2+57`) — the `+N` build number has to increase
       again for both stores, and the marketing version should move if the modeller is to be called out.
 - [ ] Populate the demo account's estate with an IHT plan, so the new page has content a reviewer can
       see, and confirm it is reachable (home dashboard → IHT Modeller).
@@ -323,6 +344,46 @@ fresh build put through review on both stores.
       modeller to the description if there is room.
 - [ ] Confirm no new permissions are declared (`ios/Runner/Info.plist`, `AndroidManifest.xml`) — there
       should be none.
+
+---
+
+## Phase 6 — The public modeller as the app's own view — *built 2026-12-16*
+
+The HTML page (Phase 2) was retired in favour of reusing `IhtPlannerView`, so the tax rules exist once. Live at
+**`iht.undercroftvault.com`**. The reasoning, in one line: a second implementation of the rules was the real cost, and
+the app is where the figures should be kept; the page is the shop window, and it says so.
+
+- [x] `lib/main_iht.dart` — a second entry point with **no Supabase, no router, no auth**. The sign-in redirect that
+      gates the app lives in `lib/main.dart`'s `GoRouter`, and this build never constructs a router, so there is nothing
+      to bypass. The view's own failure paths already behave correctly with no repository behind them: `_load()` catches
+      and falls back to `IhtPlan.fresh()`, `_write()` returns early when there is no estate, and the owner-name and
+      jurisdiction seeds swallow their own errors — so the only new code is the entry point and the notice.
+- [x] Read the theme directly (`AppTheme.light()`) rather than through `ThemeController`, so `SharedPreferences` is not
+      pulled into the bundle for a per-device colour preference that means nothing to a visitor.
+- [x] `IhtPlannerView` gained a `standalone` flag: a `_SaveNotice` hoisted **above the fold** ("Nothing here is saved —
+      install the UnderCroft app to keep your figures"), the folded intro card's "Everything is saved to this estate as
+      you type" suppressed, and the **"Clear this model" menu dropped** — the page starts blank every visit, so there
+      is no model to clear and no estate to clear it from.
+- [x] Pages project `undercroft-iht-modeller`; custom domain `iht.undercroftvault.com` attached in the dashboard, which
+      is the only place it could be done — the Mac has a wrangler login but no Cloudflare API token. Verified answering
+      200.
+- [x] **Built alongside the app** in `.github/workflows/deploy-web.yml`: after the app's own deploy, the same job builds
+      `-t lib/main_iht.dart` — deliberately **without** the Supabase defines, which is the point of the build — and
+      deploys it to `undercroft-iht-modeller`. It runs second because a Flutter web build always writes to `build/web`.
+- [x] `site/index.html` links to `https://iht.undercroftvault.com/` (both the nav link and the section button), and
+      `site/iht-dashboard.html` is deleted. No `_redirects` rule: the retired path falls through to the site's catch-all
+      and returns the homepage, which is left as it is.
+- [x] Comments that called the deleted page the reference implementation were rewritten: `iht_calculator.dart`,
+      `iht_plan.dart`, `iht_planner_view.dart` (two), `iht_calculator_test.dart`, `iht_outcome_lines_test.dart`, and the
+      note in migration `0040`.
+- [ ] Measure the page over a throttled 4G connection. The figures below are computed, not measured. `main.dart.js`
+      gzips to 851,627 bytes and `canvaskit.wasm` to 2,929,717, so the cold critical path is ≈3.8 MB gzip — about **74×**
+      the **50,806 bytes** of the HTML page it replaced. The script's wider sweep of `build/web` (5,379,250 bytes,
+      counting `skwasm.wasm`, which this build never loads) puts a cold first load at ≈3.6 s on 4G and ≈0.4 s on 5G.
+      Accepted on the grounds that visitors are on phones on wifi or 5G and the page is free and gives real
+      information.
+- [ ] Look at it at desktop width on a Mac. The view is built for a phone and no desk shell (Slice 8) is mounted here,
+      so a wide window gives one centred column rather than a broken layout — but it has not been looked at.
 
 ---
 
