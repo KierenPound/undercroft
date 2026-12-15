@@ -86,8 +86,9 @@ button, input, select { font:inherit; color:inherit; }
 .money { position:relative; }
 .money input { padding-left:22px; }
 .money::before { content:"£"; position:absolute; left:9px; bottom:9px; color:var(--muted); font-size:14px; }
-.icon-remove { flex:none; align-self:flex-end; width:36px; height:36px; border:1px solid var(--border); border-radius:9px; background:var(--panel-soft); cursor:pointer; color:var(--danger); font-size:16px; line-height:1; }
+.icon-remove { flex:none; align-self:flex-end; display:grid; place-items:center; width:36px; height:36px; border:1px solid var(--border); border-radius:9px; background:var(--panel-soft); cursor:pointer; color:var(--danger); }
 .icon-remove:hover { border-color:var(--danger); }
+.icon-remove svg { display:block; width:16px; height:16px; }
 .owner-block { border:1px dashed var(--border); border-radius:12px; padding:12px; margin-top:10px; }
 .owner-head { display:flex; align-items:baseline; gap:8px; margin-bottom:6px; }
 .owner-head h3 { margin:0; font-size:13px; }
@@ -108,12 +109,31 @@ dialog.info p { margin:0; font-size:13px; color:var(--muted); line-height:1.5; }
 .check input { width:auto; }
 .empty { color:var(--muted); font-size:12px; font-style:italic; margin-top:8px; }
 .hint { margin:8px 0 0; color:var(--muted); font-size:12px; line-height:1.5; }
+.transfer-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
 .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px 14px; margin-top:10px; }
 @media (max-width:640px){
   .kpi-grid{grid-template-columns:1fr;}
   .grid2{grid-template-columns:1fr;}
-  .owner-cols, .owner-grid{grid-template-columns:26px minmax(0,1fr) minmax(0,1.2fr) 66px 32px; gap:6px;}
-  .icon-remove, .icon-info{width:32px; height:32px; font-size:14px;}
+  /* Each owner becomes two lines — the name on its own, then the dates and the
+     remove button — so the fields are wide enough to show what they hold. The
+     column names in the header row cannot line up with that, so they go. */
+  .owner-cols{display:none;}
+  .owner-grid{
+    grid-template-columns:28px minmax(0,1fr) 84px 32px;
+    grid-template-areas:
+      "info name name remove"
+      ".    dob  age  .";
+    gap:8px 6px;
+    align-items:center;
+  }
+  .owner-grid > *{align-self:center;}
+  .owner-grid .icon-info{grid-area:info;}
+  .owner-grid .field-name{grid-area:name;}
+  .owner-grid .field-dob{grid-area:dob;}
+  .owner-grid .field-age{grid-area:age;}
+  .owner-grid .icon-remove{grid-area:remove;}
+  .icon-info{width:32px; height:32px; font-size:14px;}
+  .icon-remove{width:32px; height:32px;}
 }
 </style>
 </head>
@@ -123,8 +143,6 @@ dialog.info p { margin:0; font-size:13px; color:var(--muted); line-height:1.5; }
     <a class="brand" href="index.html">UnderCroft</a>
     <div class="header-actions">
       <span class="chip" id="saveChip" data-state="saved">Saved</span>
-      <button class="btn btn-secondary" id="importBtn" type="button">Import JSON</button>
-      <button class="btn btn-secondary" id="exportBtn" type="button">Export JSON</button>
       <button class="btn btn-secondary" id="newBtn" type="button">Clear this model</button>
       <input type="file" id="fileInput" accept="application/json,.json" hidden>
     </div>
@@ -220,6 +238,13 @@ dialog.info p { margin:0; font-size:13px; color:var(--muted); line-height:1.5; }
         </div>
         <p class="hint">Assumptions in v1: each gift runs a 7-year clock from its date to the <em>donor's</em> death — a joint gift is treated as each spouse giving half, so each half clocks to that spouse's own death. Tax tapers on the whole years survived: 0–3 yrs 100%, 3–4 yrs 80%, 4–5 yrs 60%, 5–6 yrs 40%, 6–7 yrs 20%, and exempt at 7+ yrs. A gift is only charged at the death of its donor, so the other death shows it as "charged at the other death"; it also uses up the donor's nil-rate band, so it reduces the band transferred to the survivor on the second death. The home passes to direct descendants so the RNRB applies and tapers £1 per £2 above £2m. Pension pots all count in the estate (2027 rules); each pot carries its own switch, and one nominated to the beneficiaries is paid out and charged at its owner's death (so it is gone by the second death), while a pot left unticked passes to the spouse and is only charged on the second death. Income tax on a drawn pension is nil when the deceased was under 75, otherwise the beneficiary's marginal rate — but with the double-taxation relief under s.567B ITEPA 2003 (Finance Act 2026): the share of the inheritance tax the pension has borne is deducted from the taxable pension income first, so income tax is not charged twice on the same money.</p>
       </details>
+
+      <p class="section-label">Backup &amp; transfer</p>
+      <p class="hint">This model is saved in this browser on this device only, so it does not follow you to another computer. Export it to keep a copy or to move your figures across, then import that file on the other machine.</p>
+      <div class="transfer-actions">
+        <button class="btn btn-secondary" id="exportBtn" type="button" title="Save this model to a file">Export settings</button>
+        <button class="btn btn-secondary" id="importBtn" type="button" title="Load a model from a file">Import settings</button>
+      </div>
     </div>
   </details>
 
@@ -554,8 +579,12 @@ const moneyField = (label, path, value) =>
   `<div class="field narrow money"><label>${esc(label)}</label><input type="number" inputmode="decimal" step="1" min="0" data-path="${path}" value="${value == null ? "" : esc(value)}"></div>`;
 const nameField = (path, value) =>
   `<div class="field"><label>Name</label><input type="text" data-path="${path}" value="${esc(value)}"></div>`;
+// Drawn rather than typed: a text "×" inside a bordered button is
+// indistinguishable from a browser's broken-image placeholder.
+const TRASH_ICON =
+  `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>`;
 const removeBtn = (key, index, owner) =>
-  `<button class="icon-remove" type="button" data-action="remove" data-key="${key}" data-index="${index}"${owner != null ? ` data-owner="${owner}"` : ""} title="Remove">×</button>`;
+  `<button class="icon-remove" type="button" data-action="remove" data-key="${key}" data-index="${index}"${owner != null ? ` data-owner="${owner}"` : ""} title="Remove" aria-label="Remove">${TRASH_ICON}</button>`;
 
 function renderOwners() {
   const box = document.getElementById("ownersList");
@@ -565,9 +594,9 @@ function renderOwners() {
   box.innerHTML = state.owners.length ? state.owners.map((o, i) => `
     <div class="owner-grid">
       <button class="icon-info" type="button" data-action="info" data-info="owner" data-owner="${i}" aria-label="When this owner is expected to die">i</button>
-      <div class="field"><input type="text" aria-label="Name" placeholder="First name" data-path="owners.${i}.name" value="${esc(o.name)}"></div>
-      <div class="field"><input type="date" aria-label="Date of birth" data-path="owners.${i}.dateOfBirth" value="${esc(o.dateOfBirth)}"></div>
-      <div class="field"><input type="number" step="1" min="0" aria-label="Dies at" placeholder="Age" data-path="owners.${i}.ageAtDeath" value="${o.ageAtDeath == null ? "" : esc(o.ageAtDeath)}"></div>
+      <div class="field field-name"><input type="text" aria-label="Name" placeholder="First name" data-path="owners.${i}.name" value="${esc(o.name)}"></div>
+      <div class="field field-dob"><input type="date" aria-label="Date of birth" data-path="owners.${i}.dateOfBirth" value="${esc(o.dateOfBirth)}"></div>
+      <div class="field field-age"><input type="number" step="1" min="0" aria-label="Dies at" placeholder="Age" data-path="owners.${i}.ageAtDeath" value="${o.ageAtDeath == null ? "" : esc(o.ageAtDeath)}"></div>
       ${removeBtn("owners", i)}
     </div>`).join("") : `<p class="empty">No owners yet.</p>`;
   const head = document.getElementById("ownerHead");
