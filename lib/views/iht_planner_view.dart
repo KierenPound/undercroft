@@ -21,7 +21,12 @@ class IhtPlannerView extends ConsumerStatefulWidget {
   /// desktop desk can mount it inside a pane.
   final bool embedded;
 
-  const IhtPlannerView({super.key, this.embedded = false});
+  /// When true there is no account and no estate behind the page, so it must
+  /// not claim the figures are being kept. Set by the public web build
+  /// (`lib/main_iht.dart`), never by the app.
+  final bool standalone;
+
+  const IhtPlannerView({super.key, this.embedded = false, this.standalone = false});
 
   @override
   ConsumerState<IhtPlannerView> createState() => _IhtPlannerViewState();
@@ -242,18 +247,23 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
         title: const Text('IHT Modeller'),
         backgroundColor: Theme.of(context).colorScheme.surface,
         surfaceTintColor: Colors.transparent,
-        actions: [
-          PopupMenuButton<String>(
-            tooltip: 'More',
-            onSelected: (value) {
-              if (value == 'new') unawaited(_newPlan());
-            },
-            itemBuilder: (context) => const [
-              PopupMenuItem(value: 'new', child: Text('Clear this model')),
-            ],
-          ),
-          const SizedBox(width: 4),
-        ],
+        // The public build has nothing to clear and nowhere to clear it from:
+        // the page starts blank on every visit and keeps nothing, so offering
+        // "Clear this model" would only promise an undo that does not exist.
+        actions: widget.standalone
+            ? null
+            : [
+                PopupMenuButton<String>(
+                  tooltip: 'More',
+                  onSelected: (value) {
+                    if (value == 'new') unawaited(_newPlan());
+                  },
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(value: 'new', child: Text('Clear this model')),
+                  ],
+                ),
+                const SizedBox(width: 4),
+              ],
       ),
       body: body,
     );
@@ -264,9 +274,15 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        // The public build's only standing warning, kept outside the fold: the
+        // app's version of this page autosaves, so it has nothing to say here.
+        if (widget.standalone) ...[
+          const _SaveNotice(),
+          const SizedBox(height: 16),
+        ],
         // How to use it, folded away. An open explanation on top would push the
         // outcome, and the ages under it, past the first screen.
-        const _IntroCard(),
+        _IntroCard(standalone: widget.standalone),
         const SizedBox(height: 16),
         // The answer first, then who it is about. Everything that feeds the
         // answer sits below, folded away, so the page opens on the outcome.
@@ -375,6 +391,47 @@ String _firstName(String name) {
   return space == -1 ? trimmed : trimmed.substring(0, space);
 }
 
+/// The public web build's standing warning: this page has no account behind it,
+/// so nothing typed here survives the tab being closed.
+///
+/// Deliberately outside the folded "How to use this" card. That card is shut on
+/// load, and a warning nobody opens is not a warning. The app's version of the
+/// same page autosaves to the estate, so it never shows this.
+class _SaveNotice extends StatelessWidget {
+  const _SaveNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: palette.accent.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.phone_iphone, size: 20, color: palette.accent),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Nothing here is saved — install the UnderCroft app to keep your '
+              'figures.',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                height: 1.35,
+                color: palette.accent,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// How to use the page, and the caveats that go with it. Sits at the very top.
 ///
 /// Folded away by default, because the outcome and the owners sit directly
@@ -382,7 +439,10 @@ String _firstName(String name) {
 /// push the ages past the fold, which is the one thing this page is arranged to
 /// avoid. The subtitle still carries the standing caveat, so it reads even shut.
 class _IntroCard extends StatelessWidget {
-  const _IntroCard();
+  /// True in the public web build, where there is no estate to save into.
+  final bool standalone;
+
+  const _IntroCard({required this.standalone});
 
   static const List<(String, String)> _steps = [
     (
@@ -446,15 +506,19 @@ class _IntroCard extends StatelessWidget {
               ),
             ),
           ),
-        Text(
-          'Everything is saved to this estate as you type — there is nothing to '
-          'press.',
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-            color: palette.accent,
+        // The app's version of this page autosaves to the estate, so it says so
+        // here. The public build has already carried that warning at the top of
+        // the page, above the fold, so it adds nothing further.
+        if (!standalone)
+          Text(
+            'Everything is saved to this estate as you type — there is '
+            'nothing to press.',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: palette.accent,
+            ),
           ),
-        ),
         const SizedBox(height: 16),
         Divider(height: 1, color: scheme.outlineVariant),
         const SizedBox(height: 14),
