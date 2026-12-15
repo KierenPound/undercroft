@@ -183,12 +183,12 @@ remaining slices, in order:
       Confirmed against the deployed bundle: `main.dart.js` at `app.undercroftvault.com` contains
       `https://mpsygpgaakdtlgjzmbtr.supabase.co` and the `sb_publishable_...` anon key, so both `--dart-define` flags
       reached the build.
-- [ ] Smoke-test the app in a browser at `https://app.undercroftvault.com/`: the build compiling says nothing about
-      whether the screens work. The deployment is live and the assets are served (`/` is the 2,078-byte shell,
-      `main.dart.js` is 5,128,638 bytes, and `manifest.json` / `flutter_bootstrap.js` / `flutter.js` all return 200),
-      but no one has yet looked at the rendered screens. Expect the shell and its `/#/…` routes to load; **sign-in
-      will not work until Slice 2**, because the app's redirect URL is the `com.kierenpound.undercroft://` scheme,
-      which a browser cannot follow.
+- [x] Smoke-test the app in a browser at `https://app.undercroftvault.com/` — the shell and its `/#/…` routes
+      render, and signing in with email and password works inside a browser: the IHT Modeller was used there from an
+      iPhone (2026-12-15), in a private tab, with the estate's own owners loaded. The earlier expectation that sign-in
+      had to wait for Slice 2 was wrong for that path. What is still Slice 2's is the **emailed-link** leg, because
+      `SupabaseService.authRedirectUrl` is the `com.kierenpound.undercroft://` scheme a browser cannot follow.
+      Desktop widths are covered by the Slice 8 smoke test below.
 
 ### Slice 2 — Auth in a browser
 
@@ -279,14 +279,26 @@ Settled details:
 
 ---
 
-## Phase 5 — Ship the revised app to the Play Store and the App Store
+## Phase 5 — Ship the revised app to the Play Store and the App Store — *parked 2026-12-15*
+
+**On hold.** No submission goes in until the app has been used for a while: it is being exercised from the web build
+(`app.undercroftvault.com`, including on a phone browser) and on device from the existing build. Nothing below is
+cancelled — the checklist is the state a resume starts from.
+
+State to resume from:
+
+- The build number has already moved: `+55` → `+56` on 2026-12-15, as a marker for the web deploy rather than for a
+  store build, so it has to move again. The marketing version is still `1.0.1`.
+- The build on the phone predates the app-lock change (the lock now only engages once there is a signed-in session) and
+  the IHT Modeller owner-row width fixes, so a resume needs `./newappios.sh` before anything is put up for review.
+- The web build carries all of the above, since it is the same code.
 
 Phase 1 adds a whole new page, so this is not a silent update: the new screen has to be described
 for a reviewer, the data-safety / App-Privacy answers re-checked against financial data, and a
 fresh build put through review on both stores.
 
-- [ ] Bump `version` in `pubspec.yaml` (currently `1.0.1+55`) — the `+N` build number has to increase
-      for both stores, and the marketing version should move if the modeller is to be called out.
+- [ ] Bump `version` in `pubspec.yaml` (currently `1.0.1+56`) — the `+N` build number has to increase
+      again for both stores, and the marketing version should move if the modeller is to be called out.
 - [ ] Populate the demo account's estate with an IHT plan, so the new page has content a reviewer can
       see, and confirm it is reachable (home dashboard → IHT Modeller).
 - [x] Update `testing/app_store_review_notes.md` with a short IHT Modeller paragraph — done: it is an
