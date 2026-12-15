@@ -71,10 +71,11 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
       final plan = await ref.read(ihtPlanProvider.future);
       // A plan that has never been saved has no names in it yet, and the estate
       // already knows who its owners are from `about_you`, so start from those.
-      if (plan.updatedAt == null) {
-        await _seedOwnerNames(plan);
-        await _seedJurisdiction(plan);
-      }
+      if (plan.updatedAt == null) await _seedOwnerNames(plan);
+      // Jurisdiction is the estate's setting rather than the plan's, so it is
+      // read on every load: changing the process region in Settings brings the
+      // modeller with it, saved plan or not.
+      final regionMoved = await _seedJurisdiction(plan);
       // A plan saved before the owners list showed first names holds full ones;
       // cut them back once, and the write below makes that stick.
       final trimmed = _trimOwnerNames(plan);
@@ -87,9 +88,12 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
         // nothing to say "saved" about yet.
         _saveState = plan.updatedAt == null ? _SaveState.saving : _SaveState.saved;
       });
-      // A brand-new plan has no row yet, and a trimmed one has just changed, so
+      // A brand-new plan has no row yet, and a changed one has just moved, so
       // give it one now rather than waiting for the first edit.
-      if ((plan.updatedAt == null || trimmed) && estateId.isNotEmpty) _write();
+      if ((plan.updatedAt == null || trimmed || regionMoved) &&
+          estateId.isNotEmpty) {
+        _write();
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() => _plan = IhtPlan.fresh());
@@ -113,20 +117,27 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
     } catch (_) {}
   }
 
-  /// Points a plan that has never been saved at the estate's process region.
+  /// Points the plan at the estate's process region, which Settings owns. True
+  /// if the plan moved.
   ///
-  /// This is the plan's default only: a plan that has been saved holds its own
-  /// jurisdiction, which is the per-plan override. A failed lookup leaves the
-  /// model's own default, England & Wales, in place.
-  Future<void> _seedJurisdiction(IhtPlan plan) async {
+  /// Jurisdiction is an estate-wide setting rather than a per-plan one, so this
+  /// runs on every load and not only for a new plan: changing the process region
+  /// in Settings brings the modeller with it. The Assumptions dropdown can still
+  /// price the other jurisdiction for a sitting, but a reopened page comes back
+  /// to the estate's setting. A failed lookup leaves what the plan already held.
+  Future<bool> _seedJurisdiction(IhtPlan plan) async {
     try {
       final region = await ref.read(estateProcessRegionProvider.future);
       final jurisdiction = region == EstateProcessRegion.scotland
           ? IhtJurisdiction.scotland
           : IhtJurisdiction.englandAndWales;
+      if (plan.settings.jurisdiction == jurisdiction) return false;
       plan.settings.jurisdiction = jurisdiction;
       plan.settings.beneficiaryTaxRate = jurisdiction.defaultBeneficiaryRate;
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Cuts any full names in [plan] back to first names. True if anything moved,
