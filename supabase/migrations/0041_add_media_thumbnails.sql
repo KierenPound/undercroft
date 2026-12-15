@@ -5,8 +5,9 @@
 -- only fetched when the item is opened or played.
 --
 -- The columns are nullable: rows written before this migration leave them
--- NULL, and a web video (which has no generated poster) stores NULL too. The
--- app normalises NULL to the empty string, so the UI logic stays uniform.
+-- NULL, and so does any upload whose preview could not be built, on web as
+-- well as mobile. The app normalises NULL to the empty string, so the UI logic
+-- stays uniform.
 
 ALTER TABLE public.attachments
     ADD COLUMN IF NOT EXISTS thumbnail_path text;
