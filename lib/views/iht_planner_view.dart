@@ -71,7 +71,10 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
       final plan = await ref.read(ihtPlanProvider.future);
       // A plan that has never been saved has no names in it yet, and the estate
       // already knows who its owners are from `about_you`, so start from those.
-      if (plan.updatedAt == null) await _seedOwnerNames(plan);
+      if (plan.updatedAt == null) {
+        await _seedOwnerNames(plan);
+        await _seedJurisdiction(plan);
+      }
       // A plan saved before the owners list showed first names holds full ones;
       // cut them back once, and the write below makes that stick.
       final trimmed = _trimOwnerNames(plan);
@@ -107,6 +110,22 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
         plan,
         records.map((record) => _firstName(record.fullName)).toList(),
       );
+    } catch (_) {}
+  }
+
+  /// Points a plan that has never been saved at the estate's process region.
+  ///
+  /// This is the plan's default only: a plan that has been saved holds its own
+  /// jurisdiction, which is the per-plan override. A failed lookup leaves the
+  /// model's own default, England & Wales, in place.
+  Future<void> _seedJurisdiction(IhtPlan plan) async {
+    try {
+      final region = await ref.read(estateProcessRegionProvider.future);
+      final jurisdiction = region == EstateProcessRegion.scotland
+          ? IhtJurisdiction.scotland
+          : IhtJurisdiction.englandAndWales;
+      plan.settings.jurisdiction = jurisdiction;
+      plan.settings.beneficiaryTaxRate = jurisdiction.defaultBeneficiaryRate;
     } catch (_) {}
   }
 
@@ -183,8 +202,11 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
       ),
     );
     if (confirmed != true || !mounted) return;
+    final fresh = IhtPlan.fresh();
+    await _seedJurisdiction(fresh);
+    if (!mounted) return;
     setState(() {
-      _plan = IhtPlan.fresh();
+      _plan = fresh;
       _deathView = null;
     });
     await _write();
@@ -1581,10 +1603,74 @@ class _SettingsCard extends StatelessWidget {
       );
     }
 
+    Widget dropdownField<T>({
+      required String label,
+      required T value,
+      required List<DropdownMenuItem<T>> items,
+      required ValueChanged<T> onChangedValue,
+    }) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.2,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 4),
+          DropdownButtonFormField<T>(
+            initialValue: value,
+            isDense: true,
+            decoration: const InputDecoration(
+              isDense: true,
+              border: OutlineInputBorder(),
+              contentPadding:
+                  EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+            ),
+            items: items,
+            onChanged: (v) {
+              if (v != null) onChangedValue(v);
+            },
+          ),
+        ],
+      );
+    }
+
     return _SectionCard(
       title: 'Assumptions',
       subtitle: 'The bands and rates the estimate uses',
       children: [
+        dropdownField<IhtJurisdiction>(
+          label: 'Jurisdiction',
+          value: settings.jurisdiction,
+          items: IhtJurisdiction.values
+              .map((j) => DropdownMenuItem(value: j, child: Text(j.label)))
+              .toList(),
+          onChangedValue: (value) {
+            if (value == settings.jurisdiction) return;
+            settings.jurisdiction = value;
+            // The old rate is rarely a band in the new jurisdiction — 42% is
+            // not an England & Wales band, 40% is not a Scottish one — so it
+            // resets to the new jurisdiction's default.
+            settings.beneficiaryTaxRate = value.defaultBeneficiaryRate;
+            onChanged();
+          },
+        ),
+        if (settings.jurisdiction == IhtJurisdiction.scotland)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              'Scotland shares the UK inheritance-tax bands, rate and age-75 '
+              'pension rule. Its succession rules — Prior Rights and Legal '
+              'Rights — are not modelled.',
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+            ),
+          ),
+        const SizedBox(height: 10),
         toggle(
           title: 'Everything passes to the surviving spouse',
           note: 'No inheritance tax on the first death, and both bands transfer.',
@@ -1661,20 +1747,22 @@ class _SettingsCard extends StatelessWidget {
                 },
               ),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _PlanField(
-                label: 'Beneficiary rate %',
-                hint: '40',
-                value: settings.beneficiaryTaxRate,
-                numeric: true,
-                onChanged: (text) {
-                  settings.beneficiaryTaxRate = ihtToAmount(text) ?? 0;
-                  onChanged();
-                },
-              ),
-            ),
           ],
+        ),
+        const SizedBox(height: 10),
+        dropdownField<double>(
+          label: 'Beneficiary rate — income tax on a drawn pension',
+          value: settings.beneficiaryTaxRate,
+          items: settings.jurisdiction.beneficiaryBands
+              .map((band) => DropdownMenuItem(
+                    value: band.rate,
+                    child: Text('${band.rate.round()}% — ${band.label}'),
+                  ))
+              .toList(),
+          onChangedValue: (value) {
+            settings.beneficiaryTaxRate = value;
+            onChanged();
+          },
         ),
       ],
     );

@@ -23,6 +23,62 @@ const double ihtDefaultRate = 40;
 const double ihtDefaultPensionIncomeTaxAge = 75;
 const double ihtDefaultBeneficiaryRate = 40;
 
+/// Which country's rules a plan is priced under.
+///
+/// Inheritance tax is reserved to Westminster, so the nil-rate bands, the £2m
+/// residence-band taper, the 40% rate and the age-75 pension rule are the same
+/// in both. What differs is the income tax a pension drawn by the beneficiaries
+/// is charged at, which is why the beneficiary bands are picked per
+/// jurisdiction. Scotland's succession rules (Prior Rights and Legal Rights)
+/// are deliberately not modelled.
+enum IhtJurisdiction {
+  englandAndWales,
+  scotland;
+
+  /// Stored exactly as the estate's `process_region` is, so the app can map one
+  /// to the other without a lookup table.
+  String get dbValue => this == IhtJurisdiction.scotland ? 'scotland' : 'ewni';
+
+  String get label =>
+      this == IhtJurisdiction.scotland ? 'Scotland' : 'England & Wales';
+
+  static IhtJurisdiction fromDbValue(Object? value) =>
+      value == 'scotland'
+          ? IhtJurisdiction.scotland
+          : IhtJurisdiction.englandAndWales;
+
+  /// The bands a drawn pension can be charged at, as the standalone page lists
+  /// them. One band is picked rather than banding the pot progressively,
+  /// because the pot sits on top of the beneficiary's other income.
+  List<IhtTaxBand> get beneficiaryBands => this == IhtJurisdiction.scotland
+      ? const [
+          IhtTaxBand(19, 'Starter'),
+          IhtTaxBand(20, 'Basic'),
+          IhtTaxBand(21, 'Intermediate'),
+          IhtTaxBand(42, 'Higher'),
+          IhtTaxBand(45, 'Advanced'),
+          IhtTaxBand(48, 'Top'),
+        ]
+      : const [
+          IhtTaxBand(20, 'Basic'),
+          IhtTaxBand(40, 'Higher'),
+          IhtTaxBand(45, 'Additional'),
+        ];
+
+  /// The band a plan starts on, and the one it falls back to when the stored
+  /// rate is not a band in this jurisdiction.
+  double get defaultBeneficiaryRate =>
+      this == IhtJurisdiction.scotland ? 42 : 40;
+}
+
+/// One income-tax band a drawn pension can be charged at.
+class IhtTaxBand {
+  final double rate;
+  final String label;
+
+  const IhtTaxBand(this.rate, this.label);
+}
+
 /// The estate value above which the residence nil-rate band tapers away (£1 of
 /// band lost for every £2 over the threshold).
 const double ihtRnrbTaperThreshold = 2000000;
@@ -201,6 +257,7 @@ class IhtGift {
 class IhtSettings {
   bool estateToSpouse;
   bool transferBands;
+  IhtJurisdiction jurisdiction;
   double nrb;
   double rnrb;
   double ihtRate;
@@ -210,6 +267,7 @@ class IhtSettings {
   IhtSettings({
     this.estateToSpouse = true,
     this.transferBands = true,
+    this.jurisdiction = IhtJurisdiction.englandAndWales,
     this.nrb = ihtDefaultNrb,
     this.rnrb = ihtDefaultRnrb,
     this.ihtRate = ihtDefaultRate,
@@ -220,6 +278,15 @@ class IhtSettings {
   factory IhtSettings.fromJson(Object? json) {
     final defaults = IhtSettings();
     if (json is! Map) return defaults;
+    final jurisdiction = IhtJurisdiction.fromDbValue(json['jurisdiction']);
+    final storedRate = ihtToAmount(json['beneficiaryTaxRate']);
+    // A rate that is not a band in this jurisdiction would leave the selector
+    // with nothing to show — 42% is not an England & Wales band, 40% is not a
+    // Scottish one — so the plan falls back to the jurisdiction's default.
+    final rate = storedRate != null &&
+            jurisdiction.beneficiaryBands.any((band) => band.rate == storedRate)
+        ? storedRate
+        : jurisdiction.defaultBeneficiaryRate;
     return IhtSettings(
       estateToSpouse: json['estateToSpouse'] is bool
           ? json['estateToSpouse'] as bool
@@ -227,19 +294,20 @@ class IhtSettings {
       transferBands: json['transferBands'] is bool
           ? json['transferBands'] as bool
           : defaults.transferBands,
+      jurisdiction: jurisdiction,
       nrb: ihtToAmount(json['nrb']) ?? defaults.nrb,
       rnrb: ihtToAmount(json['rnrb']) ?? defaults.rnrb,
       ihtRate: ihtToAmount(json['ihtRate']) ?? defaults.ihtRate,
       pensionIncomeTaxAge: ihtToAmount(json['pensionIncomeTaxAge']) ??
           defaults.pensionIncomeTaxAge,
-      beneficiaryTaxRate:
-          ihtToAmount(json['beneficiaryTaxRate']) ?? defaults.beneficiaryTaxRate,
+      beneficiaryTaxRate: rate,
     );
   }
 
   Map<String, dynamic> toJson() => {
         'estateToSpouse': estateToSpouse,
         'transferBands': transferBands,
+        'jurisdiction': jurisdiction.dbValue,
         'nrb': nrb,
         'rnrb': rnrb,
         'ihtRate': ihtRate,

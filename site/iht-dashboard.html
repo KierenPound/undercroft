@@ -107,6 +107,7 @@ dialog.info p { margin:0; font-size:13px; color:var(--muted); line-height:1.5; }
 .check { display:flex; align-items:center; gap:8px; font-size:13px; margin-top:8px; }
 .check input { width:auto; }
 .empty { color:var(--muted); font-size:12px; font-style:italic; margin-top:8px; }
+.hint { margin:8px 0 0; color:var(--muted); font-size:12px; line-height:1.5; }
 .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px 14px; margin-top:10px; }
 @media (max-width:640px){
   .kpi-grid{grid-template-columns:1fr;}
@@ -194,6 +195,9 @@ dialog.info p { margin:0; font-size:13px; color:var(--muted); line-height:1.5; }
   <details class="panel" id="settingsPanel">
     <summary><span class="panel-title">Settings</span><span class="panel-sub">Gifts, liabilities &amp; tax assumptions</span></summary>
     <div class="panel-body">
+      <div class="field"><label for="jurisdiction">Jurisdiction</label><select id="jurisdiction" data-path="settings.jurisdiction"><option value="ewni">England &amp; Wales</option><option value="scotland">Scotland</option></select></div>
+      <p class="hint" id="scotlandNote" hidden>Scotland shares the UK inheritance-tax bands, rate and age-75 pension rule. Its succession rules &mdash; Prior Rights and Legal Rights &mdash; are not modelled, so the chargeable estate is worked out exactly as for England &amp; Wales.</p>
+
       <label class="check"><input type="checkbox" id="estateToSpouse" data-path="settings.estateToSpouse"> On a first death, everything passes to the surviving spouse (spouse exemption)</label>
       <label class="check"><input type="checkbox" id="transferBands" data-path="settings.transferBands"> On a second death, the unused NRB &amp; RNRB transfer from the first spouse</label>
 
@@ -212,7 +216,7 @@ dialog.info p { margin:0; font-size:13px; color:var(--muted); line-height:1.5; }
           <div class="field"><label>Residence nil-rate band (£)</label><input type="number" step="1000" min="0" data-path="settings.rnrb"></div>
           <div class="field"><label>IHT rate (%)</label><input type="number" step="1" min="0" data-path="settings.ihtRate"></div>
           <div class="field"><label>Pension income-tax threshold age</label><input type="number" step="1" min="0" data-path="settings.pensionIncomeTaxAge"></div>
-          <div class="field"><label>Beneficiary marginal rate (%)</label><input type="number" step="1" min="0" data-path="settings.beneficiaryTaxRate"></div>
+          <div class="field"><label for="beneficiaryRate">Beneficiary marginal rate</label><select id="beneficiaryRate" data-path="settings.beneficiaryTaxRate"></select></div>
         </div>
         <p class="hint">Assumptions in v1: each gift runs a 7-year clock from its date to the <em>donor's</em> death — a joint gift is treated as each spouse giving half, so each half clocks to that spouse's own death. Tax tapers on the whole years survived: 0–3 yrs 100%, 3–4 yrs 80%, 4–5 yrs 60%, 5–6 yrs 40%, 6–7 yrs 20%, and exempt at 7+ yrs. A gift is only charged at the death of its donor, so the other death shows it as "charged at the other death"; it also uses up the donor's nil-rate band, so it reduces the band transferred to the survivor on the second death. The home passes to direct descendants so the RNRB applies and tapers £1 per £2 above £2m. Pension pots all count in the estate (2027 rules); each pot carries its own switch, and one nominated to the beneficiaries is paid out and charged at its owner's death (so it is gone by the second death), while a pot left unticked passes to the spouse and is only charged on the second death. Income tax on a drawn pension is nil when the deceased was under 75, otherwise the beneficiary's marginal rate — but with the double-taxation relief under s.567B ITEPA 2003 (Finance Act 2026): the share of the inheritance tax the pension has borne is deducted from the taxable pension income first, so income tax is not charged twice on the same money.</p>
       </details>
@@ -233,6 +237,33 @@ const STORAGE_KEY = "undercroft.iht.state.v1";
 const ASSET_LABELS = { residences: "residence", cars: "car", savings: "savings pot" };
 const ITEM_LABELS = { gifts: "gift", liabilities: "liability" };
 
+// Which country's rules the model is priced under. Inheritance tax is reserved
+// to Westminster, so the bands, the £2m taper, the 40% rate and the age-75
+// pension rule are the same in both; only the income tax charged on a pension
+// drawn by the beneficiaries differs. A single band is picked rather than
+// banding the pot progressively, because the pot sits on top of the
+// beneficiary's other income.
+const BENEFICIARY_BANDS = {
+  ewni: [
+    { rate: 20, label: "Basic" },
+    { rate: 40, label: "Higher" },
+    { rate: 45, label: "Additional" },
+  ],
+  scotland: [
+    { rate: 19, label: "Starter" },
+    { rate: 20, label: "Basic" },
+    { rate: 21, label: "Intermediate" },
+    { rate: 42, label: "Higher" },
+    { rate: 45, label: "Advanced" },
+    { rate: 48, label: "Top" },
+  ],
+};
+const DEFAULT_BENEFICIARY_RATE = { ewni: 40, scotland: 42 };
+
+function jurisdictionOf(settings) {
+  return settings && settings.jurisdiction === "scotland" ? "scotland" : "ewni";
+}
+
 function uid() {
   return (crypto.randomUUID && crypto.randomUUID()) || "id-" + Math.random().toString(36).slice(2, 10);
 }
@@ -245,6 +276,7 @@ function defaultSettings() {
   return {
     estateToSpouse: true,
     transferBands: true,
+    jurisdiction: "ewni",
     nrb: 325000, rnrb: 175000, ihtRate: 40,
     pensionIncomeTaxAge: 75, beneficiaryTaxRate: 40,
   };
@@ -284,6 +316,16 @@ function normalise(input) {
   // The pension election moved onto each pot, so a file saved under the old
   // global switch drops it rather than carrying a setting nothing reads.
   delete s.settings.pensionToBeneficiaries;
+  // The plan carries its own jurisdiction, defaulting to England & Wales. A rate
+  // that is not a band in that jurisdiction — an old free-typed figure, or the
+  // other jurisdiction's default — snaps to that jurisdiction's default so the
+  // selector always has a band to show.
+  s.settings.jurisdiction = jurisdictionOf(s.settings);
+  const bands = BENEFICIARY_BANDS[s.settings.jurisdiction];
+  const storedRate = toNumber(s.settings.beneficiaryTaxRate);
+  s.settings.beneficiaryTaxRate = bands.some(b => b.rate === storedRate)
+    ? storedRate
+    : DEFAULT_BENEFICIARY_RATE[s.settings.jurisdiction];
   // The model handles a couple only, so an imported/legacy file is capped at two owners.
   s.owners = Array.isArray(s.owners) ? s.owners.slice(0, 2) : [];
   s.owners.forEach(o => {
@@ -595,6 +637,13 @@ function renderItems(key, boxId, sumId, withYears) {
 
 function renderSettings() {
   const s = state.settings;
+  const j = jurisdictionOf(s);
+  document.getElementById("scotlandNote").hidden = j !== "scotland";
+  // The bands differ by jurisdiction, so the options are rebuilt before the
+  // pass below sets the current value on the selector.
+  document.getElementById("beneficiaryRate").innerHTML = BENEFICIARY_BANDS[j]
+    .map(b => `<option value="${b.rate}">${b.rate}% — ${esc(b.label)}</option>`)
+    .join("");
   document.getElementById("estateToSpouse").checked = !!s.estateToSpouse;
   document.getElementById("transferBands").checked = !!s.transferBands;
   document.querySelectorAll('[data-path^="settings."]').forEach(el => {
@@ -725,8 +774,21 @@ document.addEventListener("input", (e) => {
   let value;
   if (e.target.type === "checkbox") value = e.target.checked;
   else if (e.target.type === "number") value = toNumber(e.target.value);
+  else if (e.target.tagName === "SELECT") {
+    // A select holds text: the owner picks ("joint"/"o1") stay words, the
+    // numeric bands become numbers.
+    value = /^-?\d+(\.\d+)?$/.test(e.target.value) ? Number(e.target.value) : e.target.value;
+  }
   else value = e.target.value;
   setPath(state, path, value);
+  // Switching country swaps the rate bands. The old rate is rarely a band in the
+  // new one (42% is not an England & Wales band, 40% is not a Scottish one), so
+  // it snaps to the new jurisdiction's default rather than being left on a rate
+  // its selector cannot show.
+  if (path === "settings.jurisdiction") {
+    state.settings.beneficiaryTaxRate = DEFAULT_BENEFICIARY_RATE[state.settings.jurisdiction];
+    renderSettings();
+  }
   save();
   refreshSummaries();
   renderResults();
