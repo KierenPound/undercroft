@@ -2,7 +2,7 @@
     "name": "UnderCroft",
     "short_name": "UnderCroft",
     "start_url": ".",
-    "display": "standalone",
+    "display": "browser",
     "background_color": "#F5F1E8",
     "theme_color": "#5B7C6A",
     "description": "UnderCroft helps you prepare an estate and handle bereavement admin — documents, accounts, contacts and instructions, all in one secure place.",
