@@ -1800,38 +1800,7 @@ class _OutcomeCard extends StatelessWidget {
                     '${result.survivor!.name.trim().isEmpty ? 'the other owner' : result.survivor!.name.trim()}'}'
                 ', aged ${result.ageAtDeath!.round()}.';
 
-    final lines = <(String, String)>[
-      ('Gross estate', ihtGbp(result.grossEstate)),
-      ('Liabilities', '−${ihtGbp(result.liabilities)}'),
-      if (result.chargeableGifts > 0)
-        ('Chargeable gifts at this death', ihtGbp(result.chargeableGifts)),
-      if (result.exemptToSpouse)
-        ('Passing to the spouse — exempt', '−${ihtGbp(result.spouseExemptAmount)}'),
-      ('Estate for inheritance tax', ihtGbp(result.estateForIht)),
-      if (result.transferredNrb > 0 && result.firstDeathChargeable > 0) ...[
-        ('Nil-rate band', '−${ihtGbp(result.nrbTotal)}'),
-        (
-          'First death\'s charges reduced the band transferred by',
-          ihtGbp(result.firstDeathChargeable)
-        ),
-      ] else
-        ('Nil-rate band', '−${ihtGbp(result.nrbTotal)}'),
-      if (result.rnrbTotal > 0)
-        ('Residence nil-rate band', '−${ihtGbp(result.rnrbTotal)}'),
-      ('Taxable at this death', ihtGbp(result.taxable)),
-      ('Inheritance tax @ ${_rate(plan.settings.ihtRate)}%', ihtGbp(result.iht)),
-      if (result.pensionValue > 0)
-        (
-          result.pensionDrawn == 0
-              ? 'Pension passes to the surviving spouse — not drawn yet'
-              : result.pensionTaxable
-                  ? 'Pension drawn by beneficiaries (age ${result.ageAtDeath!.round()} ≥ '
-                      '${_rate(plan.settings.pensionIncomeTaxAge)})'
-                  : 'Pension drawdown — tax free (death before '
-                      '${_rate(plan.settings.pensionIncomeTaxAge)})',
-          ihtGbp(result.pensionIncomeTax)
-        ),
-    ];
+    final lines = ihtOutcomeLines(plan, result);
 
     return _SectionCard(
       title: 'Outcome',
@@ -1946,10 +1915,55 @@ class _OutcomeCard extends StatelessWidget {
       ],
     );
   }
+}
 
-  /// Rates read better without a trailing `.0`.
-  static String _rate(double value) =>
-      value == value.roundToDouble() ? value.toInt().toString() : value.toString();
+/// Rates read better without a trailing `.0`.
+String _rate(double value) =>
+    value == value.roundToDouble() ? value.toInt().toString() : value.toString();
+
+/// The outcome ladder: the label/value rows of the breakdown, in order.
+///
+/// It is a function rather than an inline list so that the rule below can be
+/// pinned by a test. The bands only earn a row once there is a chargeable estate
+/// for them to relieve — on a fresh model a £325,000 band deducted from a £0
+/// estate reads as though the band itself were a negative figure. The published
+/// page (`site/iht-dashboard.html`) draws the same ladder and holds the same
+/// rule, so the two do not drift apart.
+List<(String, String)> ihtOutcomeLines(IhtPlan plan, IhtResult result) {
+  return <(String, String)>[
+    ('Gross estate', ihtGbp(result.grossEstate)),
+    ('Liabilities', '−${ihtGbp(result.liabilities)}'),
+    if (result.chargeableGifts > 0)
+      ('Chargeable gifts at this death', ihtGbp(result.chargeableGifts)),
+    if (result.exemptToSpouse)
+      ('Passing to the spouse — exempt', '−${ihtGbp(result.spouseExemptAmount)}'),
+    ('Estate for inheritance tax', ihtGbp(result.estateForIht)),
+    if (result.estateForIht > 0) ...[
+      if (result.transferredNrb > 0 && result.firstDeathChargeable > 0) ...[
+        ('Nil-rate band', '−${ihtGbp(result.nrbTotal)}'),
+        (
+          'First death\'s charges reduced the band transferred by',
+          ihtGbp(result.firstDeathChargeable)
+        ),
+      ] else
+        ('Nil-rate band', '−${ihtGbp(result.nrbTotal)}'),
+      if (result.rnrbTotal > 0)
+        ('Residence nil-rate band', '−${ihtGbp(result.rnrbTotal)}'),
+    ],
+    ('Taxable at this death', ihtGbp(result.taxable)),
+    ('Inheritance tax @ ${_rate(plan.settings.ihtRate)}%', ihtGbp(result.iht)),
+    if (result.pensionValue > 0)
+      (
+        result.pensionDrawn == 0
+            ? 'Pension passes to the surviving spouse — not drawn yet'
+            : result.pensionTaxable
+                ? 'Pension drawn by beneficiaries (age ${result.ageAtDeath!.round()} ≥ '
+                    '${_rate(plan.settings.pensionIncomeTaxAge)})'
+                : 'Pension drawdown — tax free (death before '
+                    '${_rate(plan.settings.pensionIncomeTaxAge)})',
+        ihtGbp(result.pensionIncomeTax)
+      ),
+  ];
 }
 
 class _Kpi extends StatelessWidget {

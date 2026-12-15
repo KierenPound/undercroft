@@ -705,13 +705,18 @@ function renderResults() {
   if (m.chargeableGifts) lines.push(row("Total chargeable gifts (within 7 years)", "+" + gbp(m.chargeableGifts)));
   if (m.spouseExemptAmount) lines.push(row("Spouse exemption — passes to the surviving spouse", "−" + gbp(m.spouseExemptAmount), true));
   lines.push(row("Chargeable at this death", gbp(m.estateForIHT)));
-  if (m.isLast && state.settings.transferBands) {
-    lines.push(row("Nil-rate band (own + transferred)", "−" + gbp(m.nrbTotal), true));
-    if (m.firstDeathChargeable) lines.push(row("First death's charges reduced the band transferred by", gbp(m.firstDeathChargeable)));
-  } else {
-    lines.push(row("Nil-rate band", "−" + gbp(m.nrbTotal), true));
+  // The bands only earn a line once there is a chargeable estate for them to
+  // relieve. On a fresh model a £325,000 band deducted from a £0 estate reads
+  // as though the band itself were a negative figure.
+  if (m.estateForIHT > 0) {
+    if (m.isLast && state.settings.transferBands) {
+      lines.push(row("Nil-rate band (own + transferred)", "−" + gbp(m.nrbTotal), true));
+      if (m.firstDeathChargeable) lines.push(row("First death's charges reduced the band transferred by", gbp(m.firstDeathChargeable)));
+    } else {
+      lines.push(row("Nil-rate band", "−" + gbp(m.nrbTotal), true));
+    }
+    if (m.rnrbTotal) lines.push(row("Residence nil-rate band", "−" + gbp(m.rnrbTotal), true));
   }
-  if (m.rnrbTotal) lines.push(row("Residence nil-rate band", "−" + gbp(m.rnrbTotal), true));
   lines.push(row("Taxable at this death", gbp(m.taxable)));
   lines.push(row(`Inheritance tax @ ${state.settings.ihtRate}%`, gbp(m.iht)));
   if (m.pensionValue) {
