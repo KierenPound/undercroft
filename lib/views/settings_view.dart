@@ -1813,6 +1813,55 @@ class _UnlockInvitesCardState extends State<_UnlockInvitesCard> {
 
   @override
   Widget build(BuildContext context) {
+    final subtitle = TextStyle(
+      fontSize: 13,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+
+    // The browser has no store to buy from, so the purchase controls below can
+    // only ever report themselves unavailable. On the web, point at the app
+    // instead of offering buttons that dead-end.
+    if (kIsWeb) {
+      return _SectionCard(
+        title: 'Unlock invites in the app',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Bringing an executor or a co-estate owner into this estate is a '
+              'one-off purchase. Everything else in UnderCroft stays free.',
+              style: subtitle,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Invites are unlocked by an in-app purchase, which the browser '
+              'cannot take. Get the UnderCroft app and sign in with the same '
+              'account to unlock them.',
+              style: subtitle,
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () => _openExternal(kAppStoreUrl),
+                icon: const Icon(Icons.apple),
+                label: const Text('Get it on the App Store'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => _openExternal(kPlayStoreUrl),
+                icon: const Icon(Icons.android),
+                label: const Text('Get it on Google Play'),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return _SectionCard(
       title: 'Unlock invites',
       child: Column(
@@ -1821,20 +1870,18 @@ class _UnlockInvitesCardState extends State<_UnlockInvitesCard> {
           Text(
             'Bringing an executor or a co-estate owner into this estate is a one-off '
             'purchase. Everything else in UnderCroft stays free.',
-            style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant),
+            style: subtitle,
           ),
           const SizedBox(height: 8),
           Text(
-            kIsWeb
-                ? 'Browser preview only. Purchases require the installed app.'
-                : devToolsEnabled
-                    ? 'Use TestFlight or an Apple sandbox test account to test '
-                        'without being charged. This toggle does not select '
-                        'the store environment.'
-                    : 'Your purchase is verified and saved to this estate. '
-                        'Use Restore Purchases to check your Apple account '
-                        'again on this device.',
-            style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant),
+            devToolsEnabled
+                ? 'Use TestFlight or an Apple sandbox test account to test '
+                    'without being charged. This toggle does not select '
+                    'the store environment.'
+                : 'Your purchase is verified and saved to this estate. '
+                    'Use Restore Purchases to check your Apple account '
+                    'again on this device.',
+            style: subtitle,
           ),
           const SizedBox(height: 12),
           SizedBox(
@@ -1885,6 +1932,23 @@ class _UnlockInvitesCardState extends State<_UnlockInvitesCard> {
           ),
         ],
       ),
+    );
+  }
+
+  /// Opens a store page in the device browser.
+  Future<void> _openExternal(String url) async {
+    var opened = false;
+    try {
+      opened = await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      opened = false;
+    }
+    if (opened || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Could not open the page in your browser')),
     );
   }
 }
