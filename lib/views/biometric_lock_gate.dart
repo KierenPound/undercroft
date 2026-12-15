@@ -9,6 +9,12 @@ import '../theme/app_palette.dart';
 /// Covers the whole app with a lock screen when it has been in the background
 /// for longer than [gracePeriod].
 ///
+/// The gate only engages while there is a signed-in session. Before that there
+/// is nothing behind it but the login screen, and locking over the sign-in form
+/// — which is what used to happen on launch after a sign-out, and on returning
+/// from the Passwords sheet or Mail while fetching a password — only got in the
+/// way.
+///
 /// Wrap this around the router output via `MaterialApp.router(builder: ...)`.
 /// The child stays mounted underneath the lock screen, so the navigation stack
 /// and in-progress form state survive an unlock.
@@ -18,7 +24,7 @@ class BiometricLockGate extends StatefulWidget {
   final Widget child;
 
   /// How long the app may sit in the background before re-authentication is
-  /// required. Cold starts always lock, regardless of this value.
+  /// required. Cold starts lock too, whenever there is a session to protect.
   static const Duration gracePeriod = Duration(seconds: 60);
 
   /// How many system hand-offs — a camera, photo library, or file picker we
@@ -56,6 +62,14 @@ class _BiometricLockGateState extends State<BiometricLockGate>
   bool _handlingResume = false;
   DateTime? _backgroundedAt;
 
+  /// Whether anyone is signed in, which is the only time the lock has estate
+  /// records to hide.
+  ///
+  /// Read from the client on demand rather than tracked here: a restored session
+  /// is in place before the first frame of a cold start, and the same call turns
+  /// false again on sign-out and on expiry.
+  bool get _signedIn => Supabase.instance.client.auth.currentUser != null;
+
   @override
   void initState() {
     super.initState();
@@ -69,8 +83,17 @@ class _BiometricLockGateState extends State<BiometricLockGate>
     super.dispose();
   }
 
-  /// Cold start: lock immediately if the user has the feature switched on.
+  /// Cold start: lock immediately if the user has the feature switched on and
+  /// there is a session for it to cover.
   Future<void> _bootstrap() async {
+    if (!_signedIn) {
+      // Assigned rather than setState'd: this runs during initState, before the
+      // first build, so the gate simply starts open on the login screen.
+      _locked = false;
+      _ready = true;
+      return;
+    }
+
     final enabled = await BiometricLockService.isEnabled();
     if (!mounted) return;
     setState(() {
@@ -108,8 +131,10 @@ class _BiometricLockGateState extends State<BiometricLockGate>
   /// Held back while one of our own pickers is on top: that system UI hides the
   /// app anyway, so covering here would only flash the lock screen during the
   /// activity transition. The timestamp above is recorded either way, so the
-  /// grace period and the lock on return still behave as before.
+  /// grace period and the lock on return still behave as before. Signed out,
+  /// there is nothing to cover but the login screen, so the gate stays clear.
   void _coverIfNeeded() {
+    if (!_signedIn) return;
     if (_privacyCover || BiometricLockGate._handOffs > 0) return;
     setState(() => _privacyCover = true);
   }
@@ -132,6 +157,17 @@ class _BiometricLockGateState extends State<BiometricLockGate>
     // on iPhone by generating extra lifecycle churn around the prompt.
     if (backgroundedAt == null) {
       if (_privacyCover) setState(() => _privacyCover = false);
+      return;
+    }
+
+    // Signed out — the login screen is showing, perhaps while the user fetched
+    // their password from another app. Nothing to unlock, so let it be.
+    if (!_signedIn) {
+      _backgroundedAt = null;
+      setState(() {
+        _locked = false;
+        _privacyCover = false;
+      });
       return;
     }
 
