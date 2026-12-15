@@ -58,9 +58,13 @@ estate, and the Dart port it produced is now the only copy of the rules.
       five schemes and both brightnesses work.
 - [x] Autosave on change (700 ms debounce, in-flight writes coalesced), the in-app equivalent of the page's
       `localStorage` autosave.
-- [ ] **The save state is not shown.** `_saveState` is set on every load, edit and write and never read: there is no
-      Saving / Saved / Not saved chip in the app bar, and the plan of record (line above) said there was. Either render
-      it or drop the enum — as it stands a failed write is silent.
+- [x] **Failed saves are shown; successful ones are not.** There was never a Saving / Saved chip — the plan of record
+      said there was, and `_saveState` was set on every load, edit and write but only ever read by `dispose()`. That
+      left one hole: after a failure nothing said so, and `dispose()` only flushed a write it thought was *in flight*,
+      so leaving the page then dropped the change. `_SaveState` is now `idle` / `owed` / `failed` — named for what the
+      write owes rather than for a status line — `dispose()` flushes whenever anything is owed, and a `_SaveFailureBar`
+      sits at the top of the page on failure, tappable to retry. Nothing is shown for a save that works, and the public
+      build never shows the bar: it has no writes to fail.
 - [x] Seed the owners from `about_you` (`lib/models/about_you.dart`) where the names are already recorded — only when
       the plan has never been saved, and only into a blank name, so it can never overwrite a correction.
 - [x] A visible **"Estimates only — not advice"** disclaimer, plus a plain-English note that the April 2027 rules and

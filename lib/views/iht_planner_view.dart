@@ -33,7 +33,26 @@ class IhtPlannerView extends ConsumerStatefulWidget {
   ConsumerState<IhtPlannerView> createState() => _IhtPlannerViewState();
 }
 
-enum _SaveState { saved, saving, failed }
+/// Whether an edit is still owed to the database.
+///
+/// Named for what the write owes rather than for what a status line would say,
+/// because that is what every reader of it needs: [dispose] must know whether
+/// anything is still pending, and the view must know whether the last attempt
+/// failed, which is the one case the user has to be told about. A write in
+/// flight and a write merely scheduled are the same thing to both.
+///
+/// [owed] is not "saving" because nothing is shown while it is held: the page
+/// autosaves, and a chip that appeared on every keystroke would be noise.
+enum _SaveState {
+  /// The database holds the current figures.
+  idle,
+
+  /// An edit has been made and not yet stored.
+  owed,
+
+  /// The last attempt to store it failed, so the user is told.
+  failed,
+}
 
 class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
   /// The working document. Once loaded it belongs to this view, not to the
@@ -51,7 +70,11 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
   /// to follow the order the death dates imply.
   String? _deathView;
 
-  _SaveState _saveState = _SaveState.saved;
+  /// Whether anything is still owed to the database, whether the write is
+  /// scheduled, in flight, or last failed.
+  bool get _writeOwed => _saveState != _SaveState.idle;
+
+  _SaveState _saveState = _SaveState.idle;
   Timer? _debounce;
   bool _writing = false;
   bool _writeAgain = false;
@@ -65,8 +88,10 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
   @override
   void dispose() {
     _debounce?.cancel();
-    // A pending write would otherwise be lost by leaving the page mid-edit.
-    if (_saveState == _SaveState.saving) unawaited(_write());
+    // A write is owed by then, so leaving the page mid-edit cannot lose it — and
+    // neither can leaving after a failed attempt, which the old "is it saving?"
+    // test let through.
+    if (_writeOwed) unawaited(_write());
     super.dispose();
   }
 
@@ -90,9 +115,9 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
         _repository = repository;
         _estateId = estateId;
         _plan = plan;
-        // A plan that has never been saved has no updatedAt, so there is
-        // nothing to say "saved" about yet.
-        _saveState = plan.updatedAt == null ? _SaveState.saving : _SaveState.saved;
+        // A plan that has never been saved has no row yet, so the write below is
+        // owed from the outset rather than waiting for the first edit.
+        _saveState = plan.updatedAt == null ? _SaveState.owed : _SaveState.idle;
       });
       // A brand-new plan has no row yet, and a changed one has just moved, so
       // give it one now rather than waiting for the first edit.
@@ -165,10 +190,21 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
   /// a request per keystroke.
   void _scheduleSave() {
     _debounce?.cancel();
-    // Recorded rather than shown — it is what tells `dispose()` that a write is
-    // still owed when the page is left mid-edit.
-    _saveState = _SaveState.saving;
+    // Nothing is shown while this is owed: it is what tells `dispose()` that a
+    // write is still pending when the page is left mid-edit. Only a failure is
+    // ever put in front of the user.
+    _saveState = _SaveState.owed;
     _debounce = Timer(const Duration(milliseconds: 700), _write);
+  }
+
+  /// Retries a failed write, from the bar that reports it.
+  ///
+  /// The state goes back to owed first, so the bar clears while the attempt is
+  /// in flight and comes back if it fails again — otherwise tapping would look
+  /// like nothing had happened.
+  void _retrySave() {
+    setState(() => _saveState = _SaveState.owed);
+    unawaited(_write());
   }
 
   Future<void> _write() async {
@@ -185,7 +221,7 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
     _writing = true;
     try {
       await repository.save(estateId: _estateId, plan: plan);
-      if (mounted) setState(() => _saveState = _SaveState.saved);
+      if (mounted) setState(() => _saveState = _SaveState.idle);
     } catch (_) {
       if (mounted) setState(() => _saveState = _SaveState.failed);
     } finally {
@@ -275,6 +311,13 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        // A failed autosave is the one thing this page has to say out loud: the
+        // figures on screen are not being kept, and nothing else would say so.
+        // Never in the public build, which has no writes to fail.
+        if (!widget.standalone && _saveState == _SaveState.failed) ...[
+          _SaveFailureBar(onRetry: _retrySave),
+          const SizedBox(height: 16),
+        ],
         // The public build's only standing warning, kept outside the fold: the
         // app's version of this page autosaves, so it has nothing to say here.
         if (widget.standalone) ...[
@@ -390,6 +433,54 @@ String _firstName(String name) {
   final trimmed = name.trim();
   final space = trimmed.indexOf(' ');
   return space == -1 ? trimmed : trimmed.substring(0, space);
+}
+
+/// Shown when an autosave failed: what is on screen is not in the database, and
+/// nothing else on the page would say so.
+///
+/// A bar rather than a chip in the app bar, because the desk mounts this view
+/// without one, and because it has to carry the remedy with it. Outside the
+/// folded card for the same reason the public build's notice is — a warning
+/// nobody opens is not a warning. Saves that work stay silent.
+class _SaveFailureBar extends StatelessWidget {
+  final VoidCallback onRetry;
+
+  const _SaveFailureBar({required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final radius = BorderRadius.circular(14);
+    return Material(
+      color: scheme.errorContainer,
+      borderRadius: radius,
+      child: InkWell(
+        borderRadius: radius,
+        onTap: onRetry,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.cloud_off, size: 20, color: scheme.onErrorContainer),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'This change has not been saved. Tap to try again.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    height: 1.35,
+                    color: scheme.onErrorContainer,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// The public web build's standing warning: this page has no account behind it,
