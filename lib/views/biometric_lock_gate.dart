@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -133,7 +134,14 @@ class _BiometricLockGateState extends State<BiometricLockGate>
   /// activity transition. The timestamp above is recorded either way, so the
   /// grace period and the lock on return still behave as before. Signed out,
   /// there is nothing to cover but the login screen, so the gate stays clear.
+  ///
+  /// Never painted on the web. There is no app-switcher thumbnail to hide from
+  /// there, and nothing to unlock with either: [LocalAuthentication] has no web
+  /// implementation, so [BiometricLockService.authenticate] returns false
+  /// whatever the user does. The cover would therefore put an unlockable lock
+  /// screen in front of the app — which is worse than the thing it protects.
   void _coverIfNeeded() {
+    if (kIsWeb) return;
     if (!_signedIn) return;
     if (_privacyCover || BiometricLockGate._handOffs > 0) return;
     setState(() => _privacyCover = true);
