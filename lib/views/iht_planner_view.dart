@@ -774,18 +774,30 @@ class _PlanFieldState extends State<_PlanField> {
               horizontal: widget.small ? 6 : (widget.compact ? 8 : 10),
               vertical: widget.compact ? 10 : 12,
             ),
+            // Deliberately not an [IconButton], for the reason spelled out on
+            // [_OwnerIcon]: Material forces an icon button's tap target out to
+            // 48 px whatever size it is handed, which on a phone took the width
+            // the date's own text needed and clipped its last digit. A plain
+            // icon in a tappable box is the size it looks.
             suffixIcon: widget.showDatePicker
-                ? IconButton(
-                    icon: const Icon(Icons.calendar_today_outlined, size: 17),
-                    tooltip: 'Pick a date',
-                    padding: widget.compact ? EdgeInsets.zero : null,
-                    visualDensity:
-                        widget.compact ? VisualDensity.compact : null,
-                    onPressed: _pickDate,
+                ? Tooltip(
+                    message: 'Pick a date',
+                    child: InkResponse(
+                      onTap: _pickDate,
+                      radius: 18,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 5),
+                        child: Icon(
+                          Icons.calendar_today_outlined,
+                          size: widget.small ? 15 : 17,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                   )
                 : null,
             suffixIconConstraints: widget.compact
-                ? BoxConstraints(minWidth: widget.small ? 30 : 34, minHeight: 34)
+                ? BoxConstraints(minWidth: widget.small ? 24 : 30, minHeight: 34)
                 : null,
           ),
         ),
