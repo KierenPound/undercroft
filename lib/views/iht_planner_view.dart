@@ -905,13 +905,13 @@ Widget _ownerColumns({
     children: [
       SizedBox(width: _ownerIconSize, child: leading),
       const SizedBox(width: 4),
-      Expanded(flex: 4, child: name),
+      Expanded(flex: 5, child: name),
       const SizedBox(width: 8),
-      // The date carries the widest value of the three — `dd/mm/yyyy` is around
-      // 69 px at the size this field sets — and it also has the calendar to
-      // its right, so it is given more of the row than its column name needs.
-      // At six parts it came out a few pixels short on a phone and clipped the
-      // year's last digit.
+      // The date is the widest value of the three — `dd/mm/yyyy` measures about
+      // 75 px on a phone, and the calendar to its right reserves another 25 — so
+      // it keeps the larger share of the row. Seven parts leaves it about 10 px
+      // of room; at six it was a few pixels short and clipped the last digit.
+      // The name takes the next largest, as its value is the one that varies.
       Expanded(flex: 7, child: dateOfBirth),
       const SizedBox(width: 8),
       Expanded(flex: 2, child: age),
