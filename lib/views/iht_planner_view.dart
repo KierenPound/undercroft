@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../models/iht_plan.dart';
 import '../repositories/about_you_repository.dart';
@@ -489,36 +490,74 @@ class _SaveFailureBar extends StatelessWidget {
 /// Deliberately outside the folded "How to use this" card. That card is shut on
 /// load, and a warning nobody opens is not a warning. The app's version of the
 /// same page autosaves to the estate, so it never shows this.
+///
+/// It carries the link to the app because it is the page's one call to action:
+/// the figures entered here cannot be given to the visitor afterwards, so the
+/// only way to keep them is to go and get the app.
 class _SaveNotice extends StatelessWidget {
   const _SaveNotice();
+
+  /// The site's front page, which has the App Store and Google Play buttons in
+  /// its first screen — so the visitor is one tap from a store, not two.
+  static final Uri _appPage = Uri.parse('https://undercroftvault.com/');
+
+  /// Opens the site in a new tab.
+  ///
+  /// A new tab rather than handing this page over: nothing here is stored, so
+  /// navigating away would throw away every figure on it.
+  static Future<void> _openAppPage() async {
+    try {
+      await launchUrl(_appPage, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      // A link that will not open is not worth interrupting the page over.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: palette.accent.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.phone_iphone, size: 20, color: palette.accent),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'Nothing here is saved — install the UnderCroft app to keep your '
-              'figures.',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                height: 1.35,
-                color: palette.accent,
+    final radius = BorderRadius.circular(14);
+    return Material(
+      color: palette.accent.withValues(alpha: 0.10),
+      borderRadius: radius,
+      // The whole notice is the link, not just the words: the sentence is a
+      // single instruction, and a four-word tap target is a small one on a
+      // phone. The underline and the trailing icon are what say so.
+      child: InkWell(
+        borderRadius: radius,
+        onTap: _openAppPage,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.phone_iphone, size: 20, color: palette.accent),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text.rich(
+                  const TextSpan(
+                    children: [
+                      TextSpan(text: 'Nothing here is saved — '),
+                      TextSpan(
+                        text: 'install the UnderCroft app',
+                        style: TextStyle(decoration: TextDecoration.underline),
+                      ),
+                      TextSpan(text: ' to keep your figures.'),
+                    ],
+                  ),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    height: 1.35,
+                    color: palette.accent,
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 8),
+              Icon(Icons.open_in_new, size: 16, color: palette.accent),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

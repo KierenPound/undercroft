@@ -368,6 +368,10 @@ the app is where the figures should be kept; the page is the shop window, and it
       install the UnderCroft app to keep your figures"), the folded intro card's "Everything is saved to this estate as
       you type" suppressed, and the **"Clear this model" menu dropped** — the page starts blank every visit, so there
       is no model to clear and no estate to clear it from.
+- [x] The notice **is the page's call to action**: the whole box is a link to `undercroftvault.com`, whose first screen
+      carries the App Store and Google Play buttons, opened with `launchUrl` in a **new tab** — handing the page over
+      would throw away figures that are stored nowhere. The link phrase is underlined with a trailing `open_in_new`
+      icon, and the whole box is tappable because four words are a small target on a phone.
 - [x] Pages project `undercroft-iht-modeller`; custom domain `iht.undercroftvault.com` attached in the dashboard, which
       is the only place it could be done — the Mac has a wrangler login but no Cloudflare API token. Verified answering
       200.
