@@ -94,6 +94,10 @@ flutter:
   assets:
     - assets/images/defaults/
     - assets/data/test_video_list.csv
+    # Named individually rather than as `assets/icon/`: that directory also
+    # holds the 1024px launcher sources, which are build-time inputs for
+    # flutter_launcher_icons and would add ~2 MB to the bundle if bundled.
+    - assets/icon/gravestone_mark.png
 
   fonts:
     - family: Caveat
@@ -110,6 +114,17 @@ flutter:
 flutter_launcher_icons:
   android: true
   ios: true
+  # The web tab / installable-app icons (web/favicon.png, web/icons/*). Left
+  # off originally, which is why the browser tab still showed the Flutter
+  # logo while the phone app already had the gravestone. On this version of
+  # flutter_launcher_icons the web section has to be a map rather than a
+  # bool, and `generate` is the flag that turns it on.
+  #
+  # Deliberately no background_color / theme_color here: omitting them means
+  # the generator only rewrites manifest.json's icon list and leaves the
+  # existing cream / green colours alone.
+  web:
+    generate: true
   image_path: "assets/icon/gravestone1.png"
   remove_alpha_ios: true
   background_color_ios: "#1A1A1A" # Set your preferred solid hex background color

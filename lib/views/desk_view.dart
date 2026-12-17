@@ -555,7 +555,11 @@ class _TopStrip extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.shield_outlined, size: 26, color: palette.accent),
+          Image.asset(
+            'assets/icon/gravestone_mark.png',
+            width: 26,
+            height: 26,
+          ),
           const SizedBox(width: 10),
           Text(
             'UnderCroft',

@@ -235,10 +235,12 @@ class _AuthViewState extends State<AuthView> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Icon(
-                          Icons.shield_outlined,
-                          size: 56,
-                          color: Color(0xFF3A8D5A),
+                        Center(
+                          child: Image.asset(
+                            'assets/icon/gravestone_mark.png',
+                            width: 56,
+                            height: 56,
+                          ),
                         ),
                         const SizedBox(height: 16),
                         Text(
@@ -343,8 +345,13 @@ class _AuthViewState extends State<AuthView> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Icon(Icons.shield_outlined,
-                          size: 56, color: Color(0xFF3A8D5A)),
+                      Center(
+                        child: Image.asset(
+                          'assets/icon/gravestone_mark.png',
+                          width: 56,
+                          height: 56,
+                        ),
+                      ),
                       const SizedBox(height: 16),
                       Text(
                         isSignUp
