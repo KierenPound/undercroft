@@ -5,10 +5,10 @@
 //  * Pins are HTML markers rather than a MapLibre symbol layer. A symbol layer
 //    would be faster with thousands of pins, but it cannot hold an <img>, and
 //    the hover card wants a photo.
-//  * The base map is OpenStreetMap raster tiles. That needs no key and no
-//    billing, which is the whole point of not using Google here. It is also
-//    the least pretty part of this app; see README.md for swapping in vector
-//    tiles if the look starts to matter.
+//  * The base map is OpenStreetMap data as vector tiles, with every label
+//    removed so the names on the map are only ever ours. No key, no sign-up and
+//    no billing, which is the whole point of not using Google here. See
+//    README.md for why it is built that way, and how to host the tiles yourself.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, SHORT_LINK_WORKER } from './config.js';
@@ -36,29 +36,56 @@ const SHORT_LINK_HOSTS = new Set(['maps.app.goo.gl', 'goo.gl', 'g.co']);
 // The standard OpenStreetMap tiles draw their own labels, and being part of the
 // picture they cannot be moved or hidden — they simply sat underneath ours and
 // doubled every city up: "Glasgow" twice, a few pixels apart, at two different
-// sizes. CARTO renders the same OpenStreetMap data with the text left out.
+// sizes.
 //
-// The four hosts are one service behind four names, so the browser gets four
-// connections rather than one. Attribution is required and is set on the source.
-const BASEMAP_STYLE = {
+// Two hosted label-free rasters have been tried here and both ended badly. The
+// second, CARTO's, stopped serving maps without an API key and stopped in the
+// worst way: every tile still answered 200, carrying an "API KEY REQUIRED"
+// watermark instead of a map. A raster tile is a picture of a map, so neither
+// that failure nor a fix for it is visible from this side.
+//
+// Vector tiles do not have that problem. A vector style's text is a layer, so a
+// label-free map is that style with the symbol layers left out — a line of code
+// rather than a favour from a vendor, and it renders sharper and costs less
+// bandwidth into the bargain. These come from OpenFreeMap, who ask for no key
+// and no sign-up, drawing data built by OpenMapTiles.
+//
+// If OpenFreeMap ever gates its tiles the same way, the style fails to load and
+// the map falls back to PLAIN_STYLE: no base map, but pins, hover cards, the
+// form and everything else still work. README.md covers hosting the tiles
+// yourself on Cloudflare R2, which removes the third party entirely.
+const BASEMAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
+
+// What the map shows until that style arrives, and what it keeps if it never
+// does. Positron's grey, roughly, so the swap is not a flash of white.
+const PLAIN_STYLE = {
   version: 8,
-  sources: {
-    basemap: {
-      type: 'raster',
-      tiles: [
-        'https://a.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}.png',
-        'https://b.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}.png',
-        'https://c.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}.png',
-        'https://d.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}.png',
-      ],
-      tileSize: 256,
-      maxzoom: 19,
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, &copy; <a href="https://carto.com/attributions">CARTO</a>',
-    },
-  },
-  layers: [{ id: 'basemap', type: 'raster', source: 'basemap' }],
+  sources: {},
+  layers: [
+    { id: 'background', type: 'background', paint: { 'background-color': '#eceff1' } },
+  ],
 };
+
+// Positron draws relief, water, woodland, buildings, roads and boundaries, and
+// puts every name it knows into a symbol layer. Drop those and nothing is left
+// that can write on the map.
+//
+// Sprites and glyphs go with them: both exist only to draw a symbol, and
+// fetching fonts that nothing will use is just a slower page.
+//
+// Attribution is required, by OpenFreeMap, OpenMapTiles and OpenStreetMap
+// alike. It is set here rather than in the map constructor because the sources
+// arrive with the style.
+function withoutLabels(style) {
+  style.layers = style.layers.filter((layer) => layer.type !== 'symbol');
+  delete style.sprite;
+  delete style.glyphs;
+  style.sources.openmaptiles.attribution =
+    '&copy; <a href="https://openfreemap.org">OpenFreeMap</a>, ' +
+    '&copy; <a href="https://www.openmaptiles.org">OpenMapTiles</a>, ' +
+    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+  return style;
+}
 
 // Every place name on the map comes from one of the two lists below. The
 // basemap labels nothing, so a name appears only because there is a line here.
@@ -340,7 +367,7 @@ async function stagePhoto(file) {
 
 const map = new maplibregl.Map({
   container: 'map',
-  style: BASEMAP_STYLE,
+  style: PLAIN_STYLE,
   center: [-4.5, 56.9],
   zoom: 6,
   minZoom: 4,
@@ -350,6 +377,22 @@ const map = new maplibregl.Map({
   ],
   attributionControl: { compact: true },
 });
+
+// Swapped in the moment it arrives, which is usually before the pins are. The
+// markers are HTML, so a style change does not disturb them or the place names
+// drawn below.
+fetch(BASEMAP_STYLE_URL)
+  .then((response) => {
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.json();
+  })
+  .then((style) => map.setStyle(withoutLabels(style)))
+  .catch((err) => {
+    // Left on the plain background. A line in the console rather than a
+    // message on screen: the campsites are the point of the page and they all
+    // still work.
+    console.warn(`Base map unavailable (${err.message}); showing a plain background.`);
+  });
 
 map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-left');
 map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');

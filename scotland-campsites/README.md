@@ -148,11 +148,26 @@ Two details in `compressImage()` that are easy to get wrong:
 
 ## The base map
 
-Tiles come from CARTO, rendering OpenStreetMap data with the labels left out.
-That is deliberate rather than a preference: OpenStreetMap's standard tiles draw
-their own place names into the image, and being part of the picture there is no
-way to move or hide them. Under our own labels they doubled every city —
-"Glasgow" twice, a few pixels apart, at two different sizes.
+Tiles come from OpenFreeMap, drawing OpenStreetMap data, and every label is
+removed before the map is given a style. That is deliberate rather than a
+preference: OpenStreetMap's standard tiles draw their own place names into the
+image, and being part of the picture there is no way to move or hide them. Under
+our own labels they doubled every city — "Glasgow" twice, a few pixels apart, at
+two different sizes.
+
+Which leaves the awkward part: finding someone who renders OpenStreetMap without
+text and does not want paying for it. The first fix here was CARTO's
+`voyager_nolabels`, and it worked for a while. When the map was next looked at,
+it was returning an "API KEY REQUIRED" watermark in a 200 response — no error,
+no failed request, just a picture where the map should be. A raster basemap *is*
+a picture, so there is nothing in the browser to inspect and nothing to fix from
+this side.
+
+Vector tiles are the way out. Their text is a *layer*, so a label-free map is a
+normal style with the `symbol` layers dropped — see `withoutLabels()` in
+`app.js`. The style is fetched, filtered and handed to `setStyle()`, which also
+means attribution is set in code rather than in a vendor's style. `sprite` and
+`glyphs` are dropped with the labels, since both exist only to draw a symbol.
 
 So the map's only place names are the lists in `app.js` — `CITIES` for towns and
 `ISLANDS` for the islands, the islands set at the middle of the island rather
@@ -160,24 +175,21 @@ than at a town on it. To name another place, add a line to the right list; there
 is nothing to switch on. They are HTML markers, so nothing declutters them: two
 names close together overprint rather than one giving way, and Perth and Dundee
 are the closest pair on the map.
-`voyager_nolabels` is the label-free style closest to a normal map, and
-`light_nolabels` is the paler, greyer alternative. Neither needs a key.
-Attribution to OpenStreetMap and CARTO is required and is set on the source.
 
-Two things to remember if you change the host:
+Two things to know if you change the host:
 
 - It must go in **both** `img-src` and `connect-src` in `_headers`. MapLibre
-  loads a raster tile as an image or as a fetch depending on how the request is
-  set up, and the wrong one is blocked.
-- Label-free is the point. `voyager` and `light_all` bring CARTO's own labels
-  back and put you where you started.
+  may load a tile as an image or fetch it, and the wrong one is blocked.
+- If the style cannot be fetched, the map falls back to a plain grey background
+  and says so in the console. Pins, hover cards and the form all still work, so
+  a third party breaking again is an inconvenience rather than an outage.
 
-For vector tiles instead of raster:
-
-1. Build a Protomaps extract for Scotland into a `.pmtiles` file, drop it in
-   R2, and point `BASEMAP_STYLE` at it. Self-hosted, no key, no rate limits.
-2. Or point `style` at any hosted vector style, remembering the `_headers` step
-   above.
+To remove the third party altogether, host the tiles yourself on Cloudflare R2:
+build a [Protomaps](https://protomaps.com) extract for Scotland into a
+`.pmtiles` file, drop it in R2, and load it through the `pmtiles` protocol.
+Self-hosted, no key, no rate limits, and nobody else's policy to keep up with.
+`openfreemap.org` also publishes its own tiles if you would rather run them than
+borrow them.
 
 Either way the pins, labels and popups are unaffected — they're HTML markers
 drawn on top, not part of the map style.
