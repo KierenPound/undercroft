@@ -30,21 +30,42 @@ const SHORT_LINK_HOSTS = new Set(['maps.app.goo.gl', 'goo.gl', 'g.co']);
 // Map furniture
 // --------------------------------------------------------------------------
 
-const OSM_STYLE = {
+// A label-free basemap, so the only place names on the map are the ones this
+// file puts there.
+//
+// The standard OpenStreetMap tiles draw their own labels, and being part of the
+// picture they cannot be moved or hidden — they simply sat underneath ours and
+// doubled every city up: "Glasgow" twice, a few pixels apart, at two different
+// sizes. CARTO renders the same OpenStreetMap data with the text left out.
+//
+// The four hosts are one service behind four names, so the browser gets four
+// connections rather than one. Attribution is required and is set on the source.
+const BASEMAP_STYLE = {
   version: 8,
   sources: {
-    osm: {
+    basemap: {
       type: 'raster',
-      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+      tiles: [
+        'https://a.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}.png',
+        'https://b.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}.png',
+        'https://c.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}.png',
+        'https://d.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}.png',
+      ],
       tileSize: 256,
       maxzoom: 19,
       attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, &copy; <a href="https://carto.com/attributions">CARTO</a>',
     },
   },
-  layers: [{ id: 'osm', type: 'raster', source: 'osm' }],
+  layers: [{ id: 'basemap', type: 'raster', source: 'basemap' }],
 };
 
+// Every place name on the map comes from one of the three lists below. The
+// basemap labels nothing, so a name appears only because there is a line here.
+//
+// The first six were the brief. The rest fill in what that left: the west coast
+// up to the far north, the Outer Hebrides, and the south-west, which is the part
+// of the country most people skip because it is not on the way to anywhere.
 const CITIES = [
   { name: 'Glasgow', lat: 55.8642, lng: -4.2518 },
   { name: 'Ayr', lat: 55.4586, lng: -4.6292 },
@@ -52,13 +73,28 @@ const CITIES = [
   { name: 'Dundee', lat: 56.462, lng: -2.9707 },
   { name: 'Aberdeen', lat: 57.1497, lng: -2.0943 },
   { name: 'Inverness', lat: 57.4778, lng: -4.2247 },
+  { name: 'Oban', lat: 56.4152, lng: -5.4714 },
+  { name: 'Fort William', lat: 56.8198, lng: -5.1052 },
+  { name: 'Peebles', lat: 55.6517, lng: -3.1894 },
+  { name: 'Portpatrick', lat: 54.8416, lng: -5.1194 },
+  { name: 'Stornoway', lat: 58.209, lng: -6.3867 },
+  { name: "John o' Groats", lat: 58.6373, lng: -3.0689 },
+  { name: 'Thurso', lat: 58.5946, lng: -3.522 },
+  { name: 'Wick', lat: 58.443, lng: -3.093 },
 ];
 
-// The tiles label plenty of places, but the islands people actually ask about
-// are worth naming in their own right.
+// Islands, named for themselves rather than for anything on them.
 const ISLANDS = [
   { name: 'Skye', lat: 57.27, lng: -6.2 },
   { name: 'Mull', lat: 56.46, lng: -6.0 },
+  { name: 'Arran', lat: 55.5777, lng: -5.2095 },
+];
+
+// Districts and valleys, which are not places you can drive to the middle of.
+// Lettered differently on purpose, so the map does not pretend Deeside is a
+// town — see `.place-label--area`.
+const AREAS = [
+  { name: 'Deeside', lat: 57.05, lng: -3.04 },
 ];
 
 const CAMPERVAN_SVG = `
@@ -305,7 +341,7 @@ async function stagePhoto(file) {
 
 const map = new maplibregl.Map({
   container: 'map',
-  style: OSM_STYLE,
+  style: BASEMAP_STYLE,
   center: [-4.5, 56.9],
   zoom: 6,
   minZoom: 4,
@@ -341,6 +377,7 @@ function drawPlaces() {
 
   CITIES.forEach((city) => add(city, 'city'));
   ISLANDS.forEach((island) => add(island, 'island'));
+  AREAS.forEach((area) => add(area, 'area'));
 }
 
 function showHover(site) {

@@ -9,11 +9,16 @@
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
 
-# The page pulls MapLibre and the Supabase client from CDNs, and talks to
-# Supabase, the short-link Worker and postcodes.io. Everything else is blocked.
+# The page pulls MapLibre and the Supabase client from CDNs, map tiles from
+# CARTO, and talks to Supabase, the short-link Worker and postcodes.io.
+# Everything else is blocked.
+#
+# The tile host has to appear in both img-src and connect-src: MapLibre may load
+# a raster tile as an image or fetch it, depending on how the request is set up,
+# and the two are policed by different directives.
 #
 # Note that 'unsafe-inline' is needed for style: MapLibre writes inline
 # styles onto its own DOM. Tightening that would mean shipping a self-hosted
 # copy of maplibre-gl.css, which is not worth it here.
 /*
-  Content-Security-Policy: default-src 'self'; img-src 'self' data: blob: https://*.supabase.co https://tile.openstreetmap.org https://*.openstreetmap.org; style-src 'self' 'unsafe-inline' https://unpkg.com; script-src 'self' https://unpkg.com https://esm.sh; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.postcodes.io https://*.workers.dev; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; img-src 'self' data: blob: https://*.supabase.co https://*.basemaps.cartocdn.com; style-src 'self' 'unsafe-inline' https://unpkg.com; script-src 'self' https://unpkg.com https://esm.sh; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.postcodes.io https://*.workers.dev https://*.basemaps.cartocdn.com; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
