@@ -879,10 +879,13 @@ class _EmptyVideoBox extends StatelessWidget {
   }
 }
 
-/// Shows a stored poster frame until the viewer presses play, then fetches and
-/// plays the clip. The poster and the (often much larger) video are separate R2
-/// objects, so the video is only downloaded once it is actually wanted. Keyed
-/// by storage path, so replacing the video builds a fresh state.
+/// Shows a poster frame until the viewer presses play, then plays the clip.
+///
+/// A stored thumbnail and the video are separate R2 objects, so when a
+/// thumbnail exists the (often much larger) video is left alone until it is
+/// actually wanted. Clips uploaded before thumbnails existed have none, and
+/// those fall back to the player's own opening frame. Keyed by storage path,
+/// so replacing the video builds a fresh state.
 class _VideoPlayerBox extends ConsumerStatefulWidget {
   final String storagePath;
   final String thumbnailPath;
@@ -908,6 +911,11 @@ class _VideoPlayerBoxState extends ConsumerState<_VideoPlayerBox> {
 
   String _posterUrl = '';
 
+  /// True once the clip has been loaded and its controller built. Guards
+  /// against a second load when the viewer presses play after the fallback
+  /// frame has already done the work.
+  bool _prepared = false;
+
   @override
   void initState() {
     super.initState();
@@ -915,7 +923,13 @@ class _VideoPlayerBoxState extends ConsumerState<_VideoPlayerBox> {
   }
 
   Future<void> _resolvePoster() async {
-    if (widget.thumbnailPath.isEmpty) return;
+    if (widget.thumbnailPath.isEmpty) {
+      // Nothing stored to show. Load the clip instead and let the player stand
+      // in for the missing still, controls on from the outset so the paused
+      // frame carries its own play button.
+      await _prepare(showControls: true);
+      return;
+    }
     try {
       final url = await ref
           .read(sectionsRepositoryProvider)
@@ -930,17 +944,29 @@ class _VideoPlayerBoxState extends ConsumerState<_VideoPlayerBox> {
       _started = true;
       _loading = true;
     });
-    await _load();
+    await _prepare();
+    if (!mounted) return;
+    // A null controller is reported by the build below, so clearing the
+    // spinner is all that is needed here.
+    setState(() => _loading = false);
   }
 
-  Future<void> _load() async {
+  /// Loads the clip and builds its controller, without starting playback.
+  ///
+  /// [showControls] forces the controls on immediately, which is what the
+  /// no-thumbnail case needs: there the paused first frame is doing the job of
+  /// a poster, so it has to offer a play button of its own. Everywhere else the
+  /// controls stay hidden until the pointer arrives on desktop, as before.
+  Future<void> _prepare({bool showControls = false}) async {
+    if (_prepared) return;
+    _prepared = true;
     try {
       final url = await ref
           .read(sectionsRepositoryProvider)
           .signedVideoUrl(widget.storagePath);
       if (!mounted) return;
       if (url.isEmpty) {
-        setState(() => _loading = false);
+        _prepared = false;
         return;
       }
 
@@ -967,7 +993,7 @@ class _VideoPlayerBoxState extends ConsumerState<_VideoPlayerBox> {
         allowFullScreen: true,
         allowMuting: true,
         showControls: true,
-        showControlsOnInitialize: !hasPointer,
+        showControlsOnInitialize: showControls || !hasPointer,
         hideControlsTimer: hasPointer
             ? const Duration(milliseconds: 1200)
             : ChewieController.defaultHideControlsTimer,
@@ -981,15 +1007,12 @@ class _VideoPlayerBoxState extends ConsumerState<_VideoPlayerBox> {
       setState(() {
         _videoController = videoController;
         _chewieController = chewieController;
-        _loading = false;
       });
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          _failed = true;
-          _loading = false;
-        });
-      }
+      // Allow a later play press to try again, and let the poster view fall
+      // back to the neutral placeholder in the meantime.
+      _prepared = false;
+      if (mounted) setState(() => _failed = true);
     }
   }
 
@@ -1002,7 +1025,17 @@ class _VideoPlayerBoxState extends ConsumerState<_VideoPlayerBox> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_started) return _posterView();
+    if (!_started) {
+      // With no stored thumbnail the player is its own poster: it sits paused
+      // on the clip's opening frame, which is a fairer stand-in for a missing
+      // still than a grey box. Pressing play there continues in place rather
+      // than swapping widgets, so the clip is never loaded twice.
+      final prepared = _chewieController;
+      if (widget.thumbnailPath.isEmpty && prepared != null) {
+        return _VideoFrame(child: Chewie(controller: prepared));
+      }
+      return _posterView();
+    }
 
     final controller = _chewieController;
 
@@ -1071,8 +1104,9 @@ class _VideoPlayerBoxState extends ConsumerState<_VideoPlayerBox> {
   }
 }
 
-/// Shown on the poster frame when no thumbnail is stored — for example a clip
-/// uploaded from the browser, where no poster is produced.
+/// Shown on the poster frame when there is no stored thumbnail and the clip's
+/// own opening frame could not be drawn either — an unreachable object, or a
+/// codec the platform cannot decode.
 class _VideoPosterPlaceholder extends StatelessWidget {
   const _VideoPosterPlaceholder();
 
