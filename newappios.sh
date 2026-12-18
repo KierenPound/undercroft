@@ -14,10 +14,13 @@
 #   8. commit pubspec.yaml after a successful upload
 #
 # Run this from Terminal.app rather than the IDE: signing an App Store archive
-# needs your login keychain, which the IDE's sandboxed agents cannot reach.
+# needs the keychain holding the distribution identity, which the IDE's
+# sandboxed agents cannot reach.
 #
 # The upload needs an App Store Connect API key, created at
 # App Store Connect > Users and Access > Integrations > App Store Connect API.
+# The same key authenticates signing, so the archive and the export do not need
+# an Apple Developer account saved in Xcode > Settings > Accounts.
 # Put the .p8 in ~/.appstoreconnect/private_keys/ (where altool looks for it)
 # and supply the two identifiers either as environment variables
 #
@@ -40,6 +43,15 @@ readonly WORKSPACE="ios/Runner.xcworkspace"
 readonly ARCHIVE_PATH="build/ios/Runner.xcarchive"
 readonly EXPORT_DIR="build/ios/ipa"
 readonly EXPORT_OPTIONS="build/ios/ExportOptions.plist"
+readonly BUNDLE_ID="com.kierenpound.undercroft"
+
+# The App Store profile the export re-signs with, by name, as it appears in
+# ~/Library/Developer/Xcode/UserData/Provisioning Profiles. Automatic signing
+# prefers the Apple-managed "iOS Team Store Provisioning Profile", and that copy
+# holds a distribution certificate that is no longer installed, so the export
+# stops with "doesn't include signing certificate". Naming the profile that
+# holds the current certificate keeps the export unattended.
+readonly APPSTORE_PROFILE="UnderCroft App Store 2026-12-15"
 readonly SUPABASE_CONFIG="supabase_config.json"
 readonly APPSTORE_CONFIG="appstore_config.json"
 
@@ -155,6 +167,75 @@ xcodebuild clean \
   -scheme "$SCHEME" \
   -configuration Release
 
+# --- 4b. Signing credentials ----------------------------------------------
+# xcodebuild signs and provisions against an Apple Developer account — normally
+# the one saved in Xcode > Settings > Accounts. If that account is gone (Xcode
+# reset, login keychain rebuilt, distribution certificate removed) the archive
+# can still succeed from cached material, and then the export stops with
+# "No Accounts" and "No signing certificate". Handing xcodebuild the same App
+# Store Connect API key the upload uses lets it authenticate against the
+# developer website directly, so the round trip needs no GUI account.
+api_key_id="${ASC_KEY_ID:-}"
+api_issuer_id="${ASC_ISSUER_ID:-}"
+
+if [[ -f "$APPSTORE_CONFIG" ]]; then
+  read_config() {
+    python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' \
+      "$APPSTORE_CONFIG" "$1"
+  }
+  [[ -z "$api_key_id" ]] && api_key_id="$(read_config ASC_KEY_ID)"
+  [[ -z "$api_issuer_id" ]] && api_issuer_id="$(read_config ASC_ISSUER_ID)"
+fi
+
+key_file="$HOME/.appstoreconnect/private_keys/AuthKey_${api_key_id}.p8"
+signing_auth=()
+if [[ -n "$api_key_id" && -n "$api_issuer_id" && -f "$key_file" ]]; then
+  signing_auth=(
+    "-authenticationKeyPath=$key_file"
+    "-authenticationKeyID=$api_key_id"
+    "-authenticationKeyIssuerID=$api_issuer_id"
+  )
+  echo "Signing with the App Store Connect API key ${api_key_id}."
+else
+  echo "No API key for signing — falling back to the account in Xcode > Settings > Accounts."
+fi
+
+# --- 4c. Signing keychain -------------------------------------------------
+# The Apple Distribution identity and its private key live in a keychain of
+# their own rather than in login, so a release never has to unlock the login
+# keychain. It still has to be in the search list: when it is not, xcodebuild
+# reports "No Accounts" and "No signing certificate ... with a private key was
+# found" even though the certificate is on the machine. A reboot after a macOS
+# or Xcode update is enough to drop it from the list.
+signing_keychain="$HOME/Library/Keychains/undercroft-signing.keychain-db"
+signing_pass_file="$HOME/Library/Keychains/undercroft-signing.pass"
+if [[ -f "$signing_keychain" ]]; then
+  if ! security list-keychains -d user | grep -qF "$signing_keychain"; then
+    echo "Adding $(basename "$signing_keychain") to the keychain search list."
+    security list-keychains -d user -s \
+      ${(f)"$(security list-keychains -d user | sed -e 's/^[[:space:]]*//' -e 's/"$//')"} \
+      "$signing_keychain"
+  fi
+
+  # Being in the search list is not enough to sign with: the private key has to
+  # be readable. While the keychain is locked, codesign fails with
+  # errSecInternalComponent and macOS puts up a password dialog, which is fatal
+  # to an unattended build. The password is the one the keychain was created
+  # with, kept in the matching .pass file. The partition list is what lets
+  # codesign and altool use the key without asking permission for it.
+  if [[ -f "$signing_pass_file" ]]; then
+    signing_pass="$(<"$signing_pass_file")"
+    if security unlock-keychain -p "$signing_pass" "$signing_keychain"; then
+      echo "Unlocked $(basename "$signing_keychain")."
+      security set-key-partition-list -S apple-tool:,apple:,codesign: -s \
+        -k "$signing_pass" "$signing_keychain" >/dev/null 2>&1 || true
+    else
+      echo "Could not unlock $(basename "$signing_keychain") using $signing_pass_file." >&2
+      echo "The export will stop with errSecInternalComponent." >&2
+    fi
+  fi
+fi
+
 # --- 5. Archive -----------------------------------------------------------
 # -allowProvisioningUpdates lets xcodebuild create or fetch the Apple
 # Distribution certificate and the App Store profile itself, which is what the
@@ -167,7 +248,8 @@ xcodebuild archive \
   -configuration Release \
   -destination 'generic/platform=iOS' \
   -archivePath "$ARCHIVE_PATH" \
-  -allowProvisioningUpdates
+  -allowProvisioningUpdates \
+  "${signing_auth[@]}"
 
 # --- 5b. Debug symbols ----------------------------------------------------
 # Without this, Sentry stack traces for release builds are raw addresses. The
@@ -187,6 +269,11 @@ fi
 # Written to build/ rather than committed: it is generated per release and the
 # team ID lives in the script. manageAppVersionAndBuildNumber stays false so
 # the build number we just bumped is the one that ships.
+#
+# Signing is manual and names the profile, rather than automatic: see
+# APPSTORE_PROFILE above. The archive itself is still signed automatically with
+# the development identity — the export re-signs the .app for distribution, so
+# only this step needs the App Store profile.
 echo "Exporting the .ipa..."
 mkdir -p "$(dirname "$EXPORT_OPTIONS")"
 cat <<PLIST > "$EXPORT_OPTIONS"
@@ -201,7 +288,12 @@ cat <<PLIST > "$EXPORT_OPTIONS"
 	<key>teamID</key>
 	<string>${TEAM_ID}</string>
 	<key>signingStyle</key>
-	<string>automatic</string>
+	<string>manual</string>
+	<key>provisioningProfiles</key>
+	<dict>
+		<key>${BUNDLE_ID}</key>
+		<string>${APPSTORE_PROFILE}</string>
+	</dict>
 	<key>uploadSymbols</key>
 	<true/>
 	<key>manageAppVersionAndBuildNumber</key>
@@ -215,7 +307,8 @@ xcodebuild -exportArchive \
   -archivePath "$ARCHIVE_PATH" \
   -exportOptionsPlist "$EXPORT_OPTIONS" \
   -exportPath "$EXPORT_DIR" \
-  -allowProvisioningUpdates
+  -allowProvisioningUpdates \
+  "${signing_auth[@]}"
 
 ipa="$(find "$EXPORT_DIR" -maxdepth 1 -name '*.ipa' -print -quit)"
 if [[ -z "$ipa" ]]; then
@@ -230,25 +323,12 @@ if (( skip_upload )); then
   echo "  Archive: $ARCHIVE_PATH"
   echo "  IPA:     $ipa"
 else
-  api_key_id="${ASC_KEY_ID:-}"
-  api_issuer_id="${ASC_ISSUER_ID:-}"
-
-  if [[ -f "$APPSTORE_CONFIG" ]]; then
-    read_config() {
-      python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' \
-        "$APPSTORE_CONFIG" "$1"
-    }
-    [[ -z "$api_key_id" ]] && api_key_id="$(read_config ASC_KEY_ID)"
-    [[ -z "$api_issuer_id" ]] && api_issuer_id="$(read_config ASC_ISSUER_ID)"
-  fi
-
   if [[ -z "$api_key_id" || -z "$api_issuer_id" ]]; then
     echo "No App Store Connect API key configured." >&2
     echo "Export ASC_KEY_ID and ASC_ISSUER_ID, or add them to $APPSTORE_CONFIG." >&2
     exit 1
   fi
 
-  key_file="$HOME/.appstoreconnect/private_keys/AuthKey_${api_key_id}.p8"
   if [[ ! -f "$key_file" ]]; then
     echo "Cannot find the API key at $key_file." >&2
     echo "Download it from App Store Connect and put it there." >&2
