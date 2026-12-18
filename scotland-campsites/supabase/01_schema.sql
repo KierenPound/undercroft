@@ -75,6 +75,14 @@ create policy "campsites deletable"
   to anon, authenticated
   using (true);
 
+-- A policy decides which ROWS a role may touch; a grant decides whether the role
+-- may touch the TABLE at all. Both are needed, and the grants are not implied on
+-- every project: without them every request comes back 401 "permission denied for
+-- table campsites", which reads like a fault in the policies above when it is
+-- nothing of the sort. Postgres checks the grant first and never reaches them.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.campsites to anon, authenticated;
+
 -- --------------------------------------------------------------------------
 -- Photos
 -- --------------------------------------------------------------------------
