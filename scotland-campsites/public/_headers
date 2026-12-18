@@ -1,7 +1,7 @@
-# Cloudflare Pages reads this and applies the headers to every response.
+# Cloudflare reads this and applies the headers to every response.
 #
 # The noindex meta tag in index.html does the same job, but a header also
-# covers anything else Pages serves — CSS, JS, images — and is the one a
+# covers everything else served — CSS, JS, images — and is the one a
 # crawler reads before it bothers parsing the page.
 /*
   X-Robots-Tag: noindex, nofollow, noarchive

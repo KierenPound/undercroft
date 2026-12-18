@@ -1,7 +1,14 @@
-# Deploy the campsite planner to Cloudflare Pages.
+# Deploy the campsite planner, a static site, to Cloudflare.
 #
-# Mirrors .github/workflows/deploy-energy-dashboard.yml: same two Cloudflare
-# secrets, same wrangler command. Two deliberate differences:
+# It is a Worker, not an older-style Pages project. Cloudflare's CLI now creates
+# new projects through one path — Pages having become part of Workers — and what
+# it made for this folder is a Worker with an assets directory and no script.
+# So this job runs `wrangler deploy`, which reads scotland-campsites/wrangler.jsonc
+# for the project name and the directory to publish. That is the same pair the
+# older `wrangler pages deploy <dir> --project-name=<name>` took as flags, and it
+# is the main difference from .github/workflows/deploy-energy-dashboard.yml.
+#
+# Two further differences from that file:
 #
 #   * No test step, because there is nothing to run — three static files and a
 #     database, with no package.json and no build.
@@ -9,15 +16,21 @@
 #     nothing has to be injected at deploy time the way the Flutter web build
 #     needs --dart-define. Those keys are publishable by design; see README.md.
 #
-# The hostname campsites.undercroftvault.com is attached to the project in the
-# Cloudflare dashboard, not here: a Pages project is bound to its domains by
-# Cloudflare, so neither this file nor `wrangler pages deploy` needs to know it.
+# It publishes public/, not the folder itself, which is also where the energy
+# dashboard keeps its site. A deploy publishes a directory whole, so publishing
+# from a level up would put README.md, both SQL files and the short-link Worker's
+# source on the web.
 #
-# The project name is written out rather than taken from a variable, as it is
-# for the IHT modeller: the name is ours to choose, no other product could claim
-# it, and having it in the file means a rename shows up in review rather than
-# only in the dashboard. It has to exist first — `wrangler pages deploy` creates
-# a project that is not already there, so a typo would leave a stray one behind.
+# The hostname campsites.undercroftvault.com is attached to the project in the
+# Cloudflare dashboard, not here: Cloudflare binds a project to its domains, so
+# neither this file nor the deploy needs to know it.
+#
+# The project name lives in wrangler.jsonc rather than in a repository variable,
+# as it does for the IHT modeller: the name is ours to choose, no other product
+# could claim it, and having it in a file means a rename shows up in review
+# rather than only in the dashboard. It still has to be right — `wrangler deploy`
+# creates a project that is not already there, so a typo would leave a stray one
+# behind.
 
 name: Deploy campsite planner
 
@@ -26,8 +39,8 @@ on:
     paths:
       - "scotland-campsites/**"
       - ".github/workflows/deploy-scotland-campsites.yml"
-  # So the first deployment can be triggered from the Actions tab once the
-  # Pages project exists, without pushing a change to make it happen.
+  # So a deployment can be triggered from the Actions tab without pushing a
+  # change to make it happen.
   workflow_dispatch:
 
 permissions:
@@ -48,11 +61,8 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Deploy to Cloudflare Pages
-        run: >
-          npx --yes wrangler pages deploy .
-          --project-name=scotland-campsites
-          --branch="$GITHUB_REF_NAME"
+      - name: Deploy to Cloudflare
+        run: npx --yes wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

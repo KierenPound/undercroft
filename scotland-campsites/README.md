@@ -17,14 +17,20 @@ No build step, no framework, no bundler. Three static files and a database.
 
 | Path | What it is |
 |---|---|
-| `index.html` | The page. Map, pin card, Add form. |
-| `app.js` | Map setup, the Google link parser, image compression, Supabase calls. |
-| `styles.css` | All styling. |
-| `config.js` | Your Supabase project and Worker URL. **Fill this in.** |
-| `_headers` | `noindex` and a content-security policy for Cloudflare Pages. |
+| `public/index.html` | The page. Map, pin card, Add form. |
+| `public/app.js` | Map setup, the Google link parser, image compression, Supabase calls. |
+| `public/styles.css` | All styling. |
+| `public/config.js` | Your Supabase project and Worker URL. **Fill this in.** |
+| `public/_headers` | `noindex` and a content-security policy for Cloudflare. |
+| `wrangler.jsonc` | Names the deploy target and points it at `public/`. |
 | `supabase/01_schema.sql` | Table, row-level security, photo bucket. |
 | `supabase/02_seed.sql` | Four starter campsites, so the map isn't empty. |
 | `worker/short-link.js` | Expands `maps.app.goo.gl` links. Optional. |
+
+The site lives in `public/` because a deploy publishes a directory whole, and only
+`public/` is published. That is what keeps this README, both SQL files and the
+Worker's source off the web — verified, not assumed: `README.md` on the live site
+returns a 404.
 
 ---
 
@@ -56,32 +62,36 @@ npx wrangler deploy
 
 Put the resulting `https://campsite-shortlink.<you>.workers.dev` into
 `SHORT_LINK_WORKER` in `config.js`. Then set `ALLOWED_ORIGIN` in
-`worker/wrangler.toml` to your Pages address and deploy once more, so the
+`worker/wrangler.toml` to the site's address and deploy once more, so the
 endpoint can't be called from anywhere else.
 
-### 4. Cloudflare Pages
+### 4. Cloudflare
 
 Create the project once — from the dashboard, or from here, which also does the
 first upload:
 
 ```
-npx wrangler pages deploy . --project-name scotland-campsites
+npx wrangler deploy
 ```
 
-No build command, no output directory — it's all static. The project has to
-exist before the workflow runs: `wrangler pages deploy` creates a project that
-is not already there, so a typo would leave a stray one behind.
+Run it from this folder, not from the repository root. It reads `wrangler.jsonc`,
+which names the project and points at `./public`; there is no build command and
+no output directory, because it is all static.
 
-Then attach the hostname: **Pages project → Custom domains → add
-`campsites.undercroftvault.com`**. The domain is already a zone in the same
-Cloudflare account, so Cloudflare writes the DNS record and the certificate
-itself; there is nothing to add by hand in DNS.
+The project is a Worker rather than an older-style Pages project. Cloudflare's
+CLI creates new projects through one path now, Pages having become part of
+Workers, so what you get is a Worker with an assets directory and no script of
+its own. Nothing here depends on that, beyond the name on the dashboard page and
+the dashboard path below.
+
+Then attach the hostname: **Workers & Pages → scotland-campsites → Settings →
+Domains & Routes → Add → Custom domain**, and enter
+`campsites.undercroftvault.com`. Cloudflare will write the DNS record itself —
+the domain is already a zone in the same account — and issue the certificate.
 
 After that, `.github/workflows/deploy-scotland-campsites.yml` redeploys on any
 push that touches this folder, using the same two Cloudflare secrets the other
-workflows use. It can also be run by hand from the Actions tab. The alternative
-is the Pages Git integration — connect the repo, root directory
-`scotland-campsites`, empty build command, output directory `/`.
+workflows use. It can also be run by hand from the Actions tab.
 
 ### 5. Put Cloudflare Access in front (do this)
 

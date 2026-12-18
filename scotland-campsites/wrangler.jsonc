@@ -1,0 +1,25 @@
+// The campsite planner, as Cloudflare sees it.
+//
+// This is a Worker with no script of its own — just an assets directory. That is
+// not a choice made here: Cloudflare's CLI now creates new projects this way,
+// Pages having become part of Workers, so the project it made for this folder is
+// a Worker. Wrangler wrote this file during that first deploy; the comments are
+// ours. It tells `wrangler deploy` the two things the older
+// `wrangler pages deploy <dir> --project-name=<name>` took as flags.
+//
+// Only `public/` is published, which is what keeps this README, the SQL files and
+// the short-link Worker's source off the web.
+//
+// The short-link Worker is a separate project with its own config, in
+// worker/wrangler.toml. Neither file reads the other.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "scotland-campsites",
+  "compatibility_date": "2026-12-16",
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": "public"
+  }
+}

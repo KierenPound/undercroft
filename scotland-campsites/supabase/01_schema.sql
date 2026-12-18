@@ -6,7 +6,7 @@
 --
 -- There is deliberately no sign-in. That means these policies are wide open to
 -- anyone holding the anon key, and the thing that actually keeps the data
--- yours is putting the Cloudflare Pages site behind Cloudflare Access (see
+-- yours is putting the Cloudflare site behind Cloudflare Access (see
 -- README.md). Treat Access as the lock, not this file.
 
 create extension if not exists pgcrypto;
