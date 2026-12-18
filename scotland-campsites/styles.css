@@ -144,8 +144,11 @@ html, body {
 .panel {
   position: fixed;
   z-index: 30;
-  top: calc(var(--topbar) + 16px);
-  right: 16px;
+  /* Left-hand side, and moved only by dragging the heading: the drag writes
+     these two variables rather than top/left, so the stylesheet keeps the
+     default corner and the compact override below still wins. */
+  top: var(--panel-y, calc(var(--topbar) + 16px));
+  left: var(--panel-x, 16px);
   width: 340px;
   max-height: calc(100vh - var(--topbar) - 32px);
   overflow-y: auto;
@@ -179,7 +182,14 @@ html, body {
   font-size: 19px;
   line-height: 1.25;
   letter-spacing: -0.01em;
+  /* The heading is the panel's drag grip. touch-action keeps a touch drag from
+     scrolling the page instead. */
+  cursor: move;
+  touch-action: none;
+  user-select: none;
 }
+
+.panel h2.is-dragging { cursor: grabbing; }
 
 .panel-photo {
   display: block;
@@ -232,6 +242,10 @@ html, body {
 .btn.danger:hover { background: rgba(163, 50, 50, 0.08); border-color: rgba(163, 50, 50, 0.3); }
 
 .btn[disabled] { opacity: 0.55; cursor: default; }
+
+/* A square button holding only an icon, for the bin beside the URL field. */
+.btn.icon { padding: 9px 10px; line-height: 0; }
+.btn.icon svg { display: block; }
 
 .link {
   padding: 0;

@@ -152,7 +152,6 @@ const panelPhoto = document.getElementById('panel-photo');
 const panelName = document.getElementById('panel-name');
 const panelCoords = document.getElementById('panel-coords');
 const panelNotes = document.getElementById('panel-notes');
-const panelMaps = document.getElementById('panel-maps');
 const panelPlace = document.getElementById('panel-place');
 const panelEdit = document.getElementById('panel-edit');
 const panelDelete = document.getElementById('panel-delete');
@@ -161,6 +160,7 @@ const dialog = document.getElementById('form-dialog');
 const form = document.getElementById('add-form');
 const nameInput = document.getElementById('f-name');
 const urlInput = document.getElementById('f-url');
+const clearUrl = document.getElementById('clear-url');
 const postcodeInput = document.getElementById('f-postcode');
 const notesInput = document.getElementById('f-notes');
 const photoInput = document.getElementById('f-photo');
@@ -205,10 +205,6 @@ function toast(message) {
 
 function formatCoords(lat, lng) {
   return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
-}
-
-function mapsSearchLink(lat, lng) {
-  return `https://www.google.com/maps/search/?api=1&query=${lat}%2C${lng}`;
 }
 
 function hostOf(raw) {
@@ -467,7 +463,6 @@ function openPanel(site) {
   panelName.textContent = site.name;
   panelCoords.textContent = formatCoords(site.lat, site.lng);
   panelNotes.textContent = site.notes?.trim() || 'No notes yet.';
-  panelMaps.href = mapsSearchLink(site.lat, site.lng);
 
   if (site.google_url) {
     panelPlace.href = site.google_url;
@@ -565,6 +560,15 @@ urlInput.addEventListener('input', () => {
   }
 });
 
+// The bin beside it. ⌘A / Ctrl+A does not reliably select the whole of that
+// field, so this empties it outright — and drops the hint with it when the hint
+// came from the link, which is what emptying the field by hand would do.
+clearUrl.addEventListener('click', () => {
+  urlInput.value = '';
+  if (coordsHint.textContent.includes('link')) setCoordsHint(null);
+  urlInput.focus();
+});
+
 document.getElementById('add').addEventListener('click', () => openForm());
 
 document.getElementById('cancel').addEventListener('click', closeForm);
@@ -603,6 +607,49 @@ panelDelete.addEventListener('click', async () => {
     panelDelete.disabled = false;
   }
 });
+
+// The panel opens over the map and can cover the pin you just clicked, so its
+// heading doubles as a grip: drag it out of the way. The heading only, so the
+// notes still scroll, the text still selects and the buttons still press — and
+// not in the compact layout, where the panel is pinned to the screen's edge as
+// a sheet and moving it would only fight the stylesheet.
+//
+// The drag writes --panel-x / --panel-y rather than left and top, which leaves
+// the stylesheet in charge of the default corner and lets the sheet override
+// win on a narrow screen even after the panel has been moved.
+let panelGrab = null;
+
+panelName.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0 || !window.matchMedia('(min-width: 621px)').matches) return;
+  const rect = panel.getBoundingClientRect();
+  panelGrab = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  panel.style.setProperty('--panel-x', `${rect.left}px`);
+  panel.style.setProperty('--panel-y', `${rect.top}px`);
+  panelName.setPointerCapture(event.pointerId);
+  panelName.classList.add('is-dragging');
+  event.preventDefault();
+});
+
+panelName.addEventListener('pointermove', (event) => {
+  if (!panelGrab) return;
+  const rect = panel.getBoundingClientRect();
+  const maxX = Math.max(8, window.innerWidth - rect.width - 8);
+  const maxY = Math.max(8, window.innerHeight - rect.height - 8);
+  const x = Math.min(Math.max(8, event.clientX - panelGrab.x), maxX);
+  const y = Math.min(Math.max(8, event.clientY - panelGrab.y), maxY);
+  panel.style.setProperty('--panel-x', `${x}px`);
+  panel.style.setProperty('--panel-y', `${y}px`);
+});
+
+function endPanelGrab(event) {
+  if (!panelGrab) return;
+  panelGrab = null;
+  panelName.classList.remove('is-dragging');
+  if (panelName.hasPointerCapture(event.pointerId)) panelName.releasePointerCapture(event.pointerId);
+}
+
+panelName.addEventListener('pointerup', endPanelGrab);
+panelName.addEventListener('pointercancel', endPanelGrab);
 
 document.getElementById('choose').addEventListener('click', () => photoInput.click());
 photoInput.addEventListener('change', () => {

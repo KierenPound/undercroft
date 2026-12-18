@@ -2,9 +2,9 @@
 
 A shared map of Scottish campsites for two people. Pins are campervans; hover
 one for a name, photo and note preview; click for the full note, a link out to
-Google Maps for directions and reviews, and the buttons to edit or delete it.
-Anyone who has the URL can add a campsite by pasting a Google Maps link, and can
-change or remove anyone else's.
+the campsite's own Google listing when one was saved, and the buttons to edit or
+delete it. Anyone who has the URL can add a campsite by pasting a Google Maps
+link, and can change or remove anyone else's.
 
 No build step, no framework, no bundler. Three static files and a database.
 

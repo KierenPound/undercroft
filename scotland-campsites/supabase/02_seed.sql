@@ -2,8 +2,8 @@
 --
 -- Coordinates are approximate to within a few hundred metres — they are here
 -- to be corrected, or simply deleted from the app once you have added your own.
--- Add the real Google Maps link for each as you go, so the panel's "Place page"
--- button works.
+-- Add the real Google Maps link for each as you go, so the panel's "Campsite
+-- page" button appears.
 --
 -- The insert is guarded, so re-running this file on a populated table does
 -- nothing rather than stacking up duplicates.
