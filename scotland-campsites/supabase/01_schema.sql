@@ -1,4 +1,4 @@
--- Scotland campsites — table, row-level security and photo storage.
+-- Campsite planner — table, row-level security and photo storage.
 --
 -- Run this in the SQL editor of a NEW Supabase project. Do not run it against
 -- the UnderCroft database. The anon key ships inside the web page, so anything

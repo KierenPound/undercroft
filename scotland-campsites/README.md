@@ -1,12 +1,13 @@
-# Scotland campsites
+# Campsite planner
 
-A shared map of Scottish campsites for two people. Pins are campervans; hover
-one for a name, photo and note preview; click for the full note, a link out to
-the campsite's own Google listing when one was saved, and the buttons to edit or
-delete it. Several cards can be open at once, and each one can be dragged about
-the map — but they are not remembered, so a reload starts with an empty screen.
-Anyone who has the URL can add a campsite by pasting a Google Maps link, and can
-change or remove anyone else's.
+A shared map of UK campsites for two people, opening on Scotland and reaching
+down over England and Wales. Pins are campervans; hover one for a name, photo and
+note preview; click for the full note, a link out to the campsite's own Google
+listing when one was saved, and the buttons to edit or delete it. Several cards
+can be open at once, and each one can be dragged about the map — but they are not
+remembered, so a reload starts with an empty screen. Anyone who has the URL can
+add a campsite by pasting a Google Maps link, and can change or remove anyone
+else's.
 
 No build step, no framework, no bundler. Three static files and a database.
 
@@ -171,12 +172,16 @@ normal style with the `symbol` layers dropped — see `withoutLabels()` in
 means attribution is set in code rather than in a vendor's style. `sprite` and
 `glyphs` are dropped with the labels, since both exist only to draw a symbol.
 
-So the map's only place names are the lists in `app.js` — `CITIES` for towns and
-`ISLANDS` for the islands, the islands set at the middle of the island rather
-than at a town on it. To name another place, add a line to the right list; there
-is nothing to switch on. They are HTML markers, so nothing declutters them: two
-names close together overprint rather than one giving way, and Perth and Dundee
-are the closest pair on the map.
+So the map's only place names are the one list in `app.js`, `PLACES`. Each entry
+carries a `minZoom` — the zoom at which it starts being drawn — and a `kind`
+that picks between the town and island styles, with the islands set at the middle
+of the island rather than at a town on it. Names come in tiers, so the map fills
+in as you zoom rather than arriving as one crowded sheet, and an entry can add a
+`labelOffset` to nudge its label clear of a neighbour — Glasgow and Edinburgh
+both need one at the opening zoom. To name another place, add a line with the
+zoom it should appear at; there is nothing to switch on. They are HTML markers,
+so nothing declutters them, which is why the tiers are picked by hand: two names
+close together overprint rather than one giving way.
 
 Two things to know if you change the host:
 
@@ -187,7 +192,7 @@ Two things to know if you change the host:
   a third party breaking again is an inconvenience rather than an outage.
 
 To remove the third party altogether, host the tiles yourself on Cloudflare R2:
-build a [Protomaps](https://protomaps.com) extract for Scotland into a
+build a [Protomaps](https://protomaps.com) extract for the UK into a
 `.pmtiles` file, drop it in R2, and load it through the `pmtiles` protocol.
 Self-hosted, no key, no rate limits, and nobody else's policy to keep up with.
 `openfreemap.org` also publishes its own tiles if you would rather run them than

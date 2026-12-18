@@ -1,4 +1,4 @@
-// Scotland campsites — map, pins and the Add form.
+// Campsite planner — map, pins and the Add form.
 //
 // Two decisions worth knowing before you read:
 //
@@ -94,40 +94,90 @@ function withoutLabels(style) {
   return style;
 }
 
-// Every place name on the map comes from one of the two lists below. The
-// basemap labels nothing, so a name appears only because there is a line here.
+// Every place name on the map comes from the list below. The basemap labels
+// nothing, so a name appears only because there is a line here.
 //
-// The first six were the brief. The rest fill in what that left: the west coast,
-// Royal Deeside, the Outer Hebrides, and the south-west, which is the part of
-// the country most people skip because it is not on the way to anywhere.
+// Names arrive in tiers rather than all at once. Each place carries a minZoom
+// and is drawn only once the map has reached that zoom, so the map fills in as
+// you zoom rather than arriving as one crowded sheet: six names hold the whole
+// country at zoom 5, and the rest come in at 6, 7 and 8. A place can also carry
+// a labelOffset, a nudge in pixels for the one or two that would otherwise
+// overprint a neighbour.
+//
+// The list covers the UK rather than only Scotland. Scotland keeps the opening
+// view — its names arrive at zoom 6, where they always did, with Glasgow one
+// step out at 5 to carry the whole-country view — and the English and Welsh
+// names fill in the south, for the trip down there rather than the one in the
+// Highlands. Only the bottom of the map moved: the centre and the opening zoom
+// are unchanged, so it still opens looking at Scotland.
 //
 // These are HTML markers, so nothing declutters them: two names close together
-// simply overprint, at every zoom. At zoom 6 the closest pair is Perth/Dundee,
-// at about twenty pixels; then Aberdeen/Ballater. Everything else has room.
-const CITIES = [
-  { name: 'Glasgow', lat: 55.8642, lng: -4.2518 },
-  { name: 'Ayr', lat: 55.4586, lng: -4.6292 },
-  { name: 'Perth', lat: 56.395, lng: -3.4308 },
-  { name: 'Dundee', lat: 56.462, lng: -2.9707 },
-  { name: 'Aberdeen', lat: 57.1497, lng: -2.0943 },
-  { name: 'Inverness', lat: 57.4778, lng: -4.2247 },
-  { name: 'Oban', lat: 56.4152, lng: -5.4714 },
-  { name: 'Fort William', lat: 56.8198, lng: -5.1052 },
-  { name: 'Peebles', lat: 55.6517, lng: -3.1894 },
-  { name: 'Portpatrick', lat: 54.8416, lng: -5.1194 },
-  { name: 'Stornoway', lat: 58.209, lng: -6.3867 },
-  { name: "John o' Groats", lat: 58.6373, lng: -3.0689 },
-  { name: 'Ballater', lat: 57.0487, lng: -3.0389 },
-];
+// simply overprint. The tiers were checked against the map's own projection; at
+// zoom 6 the only crowding left is the three pairs that were always there —
+// Perth/Dundee at about twenty pixels, then Ayr/Arran and Aberdeen/Ballater.
+const PLACES = [
+  // The whole-country view. Zoomed right out, these six carry the map alone.
+  { name: 'London', lat: 51.5074, lng: -0.1278, minZoom: 5, kind: 'city' },
+  { name: 'Birmingham', lat: 52.4862, lng: -1.8904, minZoom: 5, kind: 'city' },
+  { name: 'Manchester', lat: 53.4808, lng: -2.2426, minZoom: 5, kind: 'city' },
+  { name: 'Newcastle', lat: 54.9783, lng: -1.6178, minZoom: 5, kind: 'city' },
+  { name: 'Cardiff', lat: 51.4816, lng: -3.1791, minZoom: 5, kind: 'city' },
+  { name: 'Glasgow', lat: 55.8642, lng: -4.2518, minZoom: 5, kind: 'city', labelOffset: [-10, 0] },
 
-// Islands, named for themselves rather than for a town on them, so these sit at
-// the middle of the island. Arran and Mull are both close to the mainland town
-// opposite — Ayr and Oban — and at zoom 6 the whole of Arran is only about
-// twenty pixels wide, so they crowd a little there and separate as you zoom in.
-const ISLANDS = [
-  { name: 'Skye', lat: 57.27, lng: -6.2 },
-  { name: 'Mull', lat: 56.45, lng: -6.15 },
-  { name: 'Arran', lat: 55.575, lng: -5.25 },
+  // Scotland. Glasgow, the biggest, carries the whole-country view above;
+  // everything else arrives at the opening zoom. The first six were the brief;
+  // the rest fill in what that left: the west coast, Royal Deeside, the Outer
+  // Hebrides, and the south-west, which is the part of the country most people
+  // skip because it is not on the way to anywhere.
+  //
+  // Edinburgh is the capital and belongs on the opening view, but at that zoom
+  // it lands barely forty pixels from Glasgow — the two are only forty-five
+  // miles apart — so the two labels are nudged apart, Glasgow's west and
+  // Edinburgh's east, as a paper map would set them. The nudge is in pixels, so
+  // it fades to nothing once you zoom in and the two separate on their own.
+  { name: 'Edinburgh', lat: 55.9533, lng: -3.1883, minZoom: 6, kind: 'city', labelOffset: [10, 0] },
+  { name: 'Ayr', lat: 55.4586, lng: -4.6292, minZoom: 6, kind: 'city' },
+  { name: 'Perth', lat: 56.395, lng: -3.4308, minZoom: 6, kind: 'city' },
+  { name: 'Dundee', lat: 56.462, lng: -2.9707, minZoom: 6, kind: 'city' },
+  { name: 'Aberdeen', lat: 57.1497, lng: -2.0943, minZoom: 6, kind: 'city' },
+  { name: 'Inverness', lat: 57.4778, lng: -4.2247, minZoom: 6, kind: 'city' },
+  { name: 'Oban', lat: 56.4152, lng: -5.4714, minZoom: 6, kind: 'city' },
+  { name: 'Fort William', lat: 56.8198, lng: -5.1052, minZoom: 6, kind: 'city' },
+  { name: 'Peebles', lat: 55.6517, lng: -3.1894, minZoom: 6, kind: 'city' },
+  { name: 'Portpatrick', lat: 54.8416, lng: -5.1194, minZoom: 6, kind: 'city' },
+  { name: 'Stornoway', lat: 58.209, lng: -6.3867, minZoom: 6, kind: 'city' },
+  { name: "John o' Groats", lat: 58.6373, lng: -3.0689, minZoom: 6, kind: 'city' },
+  { name: 'Ballater', lat: 57.0487, lng: -3.0389, minZoom: 6, kind: 'city' },
+
+  // Islands, named for themselves rather than for a town on them, so these sit
+  // at the middle of the island. Arran and Mull are both close to the mainland
+  // town opposite — Ayr and Oban — and at zoom 6 the whole of Arran is only
+  // about twenty pixels wide, so they crowd a little there and separate as you
+  // zoom in.
+  { name: 'Skye', lat: 57.27, lng: -6.2, minZoom: 6, kind: 'island' },
+  { name: 'Mull', lat: 56.45, lng: -6.15, minZoom: 6, kind: 'island' },
+  { name: 'Arran', lat: 55.575, lng: -5.25, minZoom: 6, kind: 'island' },
+
+  // England and Wales, for the trip down south. East Anglia and the far
+  // south-west first, since they are a long way from anything else on the list.
+  { name: 'Norwich', lat: 52.6309, lng: 1.2974, minZoom: 6, kind: 'city' },
+  { name: 'Plymouth', lat: 50.3755, lng: -4.1427, minZoom: 6, kind: 'city' },
+
+  { name: 'Leeds', lat: 53.8008, lng: -1.5491, minZoom: 7, kind: 'city' },
+  { name: 'Sheffield', lat: 53.3811, lng: -1.4701, minZoom: 7, kind: 'city' },
+  { name: 'York', lat: 53.9599, lng: -1.0873, minZoom: 7, kind: 'city' },
+  { name: 'Nottingham', lat: 52.9548, lng: -1.1581, minZoom: 7, kind: 'city' },
+  { name: 'Carlisle', lat: 54.8925, lng: -2.9329, minZoom: 7, kind: 'city' },
+  { name: 'Bristol', lat: 51.4545, lng: -2.5879, minZoom: 7, kind: 'city' },
+  { name: 'Exeter', lat: 50.7184, lng: -3.5339, minZoom: 7, kind: 'city' },
+
+  // Liverpool sits a shade too close to Manchester at zoom 7, so it waits one
+  // step longer than the other northern names do.
+  { name: 'Liverpool', lat: 53.4084, lng: -2.9916, minZoom: 8, kind: 'city' },
+  { name: 'Penzance', lat: 50.1186, lng: -5.5372, minZoom: 8, kind: 'city' },
+  { name: 'Keswick', lat: 54.6013, lng: -3.1357, minZoom: 8, kind: 'city' },
+  { name: 'Snowdonia', lat: 53.0685, lng: -3.9, minZoom: 8, kind: 'city' },
+  { name: 'Southampton', lat: 50.9097, lng: -1.4044, minZoom: 8, kind: 'city' },
 ];
 
 const CAMPERVAN_SVG = `
@@ -366,10 +416,15 @@ const map = new maplibregl.Map({
   style: PLAIN_STYLE,
   center: [-4.5, 56.9],
   zoom: 6,
-  minZoom: 4,
+  // Drawn back to 5 so the whole country fits on screen when you want it to.
+  minZoom: 5,
+  // The bottom edge is what kept the map in Scotland. It used to sit on
+  // 53°N — roughly Liverpool — and now reaches to about 49.5°N, so Cornwall,
+  // Kent and the Channel are all reachable. The top is unchanged, and the
+  // centre and the opening zoom are untouched, so it still opens on Scotland.
   maxBounds: [
-    [-14, 53],
-    [3, 62],
+    [-11, 49.5],
+    [3, 61.5],
   ],
   attributionControl: { compact: true },
 });
@@ -403,19 +458,42 @@ const hoverPopup = new maplibregl.Popup({
 
 let markers = [];
 
+// The place-name markers currently on the map, so a zoom change can clear the
+// ones that are no longer wanted and add the ones that now are.
+let placeMarkers = [];
+
+// Redrawn on every zoom, because which names belong on screen depends on the
+// zoom: a name is drawn once the map has reached its minZoom, and taken away
+// again when it has not. Thirty-odd markers at most, so doing it wholesale on
+// each change is cheaper than tracking which ones moved.
 function drawPlaces() {
-  const add = (place, kind) => {
+  placeMarkers.forEach((marker) => marker.remove());
+  placeMarkers = [];
+
+  const zoom = map.getZoom();
+
+  PLACES.forEach((place) => {
+    if (place.minZoom > zoom) return;
+
     const el = document.createElement('div');
-    el.className = `place-label place-label--${kind}`;
+    el.className = `place-label place-label--${place.kind}`;
     el.textContent = place.name;
-    new maplibregl.Marker({ element: el, anchor: 'center' })
+
+    const marker = new maplibregl.Marker({
+      element: el,
+      anchor: 'center',
+      offset: place.labelOffset || [0, 0],
+    })
       .setLngLat([place.lng, place.lat])
       .addTo(map);
-  };
 
-  CITIES.forEach((city) => add(city, 'city'));
-  ISLANDS.forEach((island) => add(island, 'island'));
+    placeMarkers.push(marker);
+  });
 }
+
+// zoomend rather than zoom, so the redraw happens once the gesture has settled
+// rather than on every animation frame.
+map.on('zoomend', drawPlaces);
 
 function showHover(site) {
   const photo = photoUrl(site.photo_path);
