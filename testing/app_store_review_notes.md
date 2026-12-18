@@ -1,7 +1,7 @@
 # UnderCroft — App Store Review Notes
 
 Working draft of the text that goes in **App Store Connect → App Review Information → Notes**
-for build `1.0.0 (39)`.
+for build `1.0.2 (58)`.
 
 Part 1 is paste-ready. Part 2 lists what only you can supply — submission is not possible
 until those are filled in.
@@ -18,7 +18,7 @@ SIGN-IN
 UnderCroft requires an account. New sign-ups must confirm their email address before they
 can sign in, so please use the demo account below rather than registering:
 
-    Email:    <FILL IN: demo account email>
+    Email:    apple_owner@test.com
     Password: <FILL IN: demo account password>
 
 This account owns a populated estate, so every screen has content to show without you
@@ -81,8 +81,8 @@ Settings > "Delete my account" removes the account and its estate in-app, as req
 guideline 5.1.1(v).
 
 PRIVACY POLICY AND SUPPORT
-https://crabkingslair.com/privacy
-https://crabkingslair.com/support
+https://undercroftvault.com/privacy
+https://undercroftvault.com/support
 A short demo guide is linked in-app under Settings > "Demo guide".
 ```
 
@@ -92,15 +92,13 @@ A short demo guide is linked in-app under Settings > "Demo guide".
 
 | Item | Why it blocks review |
 |---|---|
-| Demo account email + password | Sign-up requires email confirmation ([auth_view.dart](file:///Users/kierenpound/Developer/UnderCroft/lib/views/auth_view.dart#L168-L173)), so a reviewer cannot create a working account themselves. Guideline 2.1 rejection risk. |
-| A populated estate on that demo account, including an IHT plan | The notes say every screen has content. Needs to actually be true, or the claim should be dropped. The IHT Modeller in particular opens on an empty plan by default, so it needs assets, liabilities and gifts saved for the new section to have anything to show — and it must be reachable from the home dashboard. |
+| Demo account email + password | Carried over from the previous submission: `apple_owner@test.com` (owns the `Apple Test` estate, executor `apple_executor@test.com`). Sign-up requires email confirmation ([auth_view.dart](file:///Users/kierenpound/Developer/UnderCroft/lib/views/auth_view.dart#L168-L173)), so a reviewer cannot create a working account themselves. Guideline 2.1 rejection risk. |
+| A populated estate on that demo account, including an IHT plan | The `Apple Test` estate already has 9 sections and 31 checklist items, but **no IHT plan** — you are adding the IHT modelling data. The IHT Modeller opens on an empty plan by default, so it needs assets, liabilities and gifts saved for the new section to have anything to show — and it must be reachable from the home dashboard. |
 | Whether `Test Payment Logic` ships enabled | The notes above assume it is **off** by default. If you ship it on, the invite card appears locked to a reviewer with no way past it. |
-| App Privacy answers in App Store Connect | Crash reporting adds Sentry as a data processor, so "Crash Data" / "Diagnostics" must now be declared, and the [privacy policy](https://crabkingslair.com/privacy) should name Sentry. |
+| App Privacy answers in App Store Connect | Crash reporting adds Sentry as a data processor, so "Crash Data" / "Diagnostics" must now be declared, and the [privacy policy](https://undercroftvault.com/privacy) should name Sentry. |
 
-Two things I could not confirm from the code and did not assert:
-
-- **Sign in with Apple.** Only email/password exists ([auth_view.dart](file:///Users/kierenpound/Developer/UnderCroft/lib/views/auth_view.dart#L178-L183)). If you also offer Google or Facebook sign-in anywhere, Sign in with Apple becomes mandatory (4.8) — add it to the notes or implement it.
-- **The demo account's estate.** No seeded review estate exists in `supabase/`.
+**Sign in with Apple is not applicable.** Email/password is the only sign-in
+([auth_view.dart](file:///Users/kierenpound/Developer/UnderCroft/lib/views/auth_view.dart#L178-L183)); there is no Google, Facebook or Apple sign-in anywhere in `lib/`, so guideline 4.8 is not engaged.
 
 ---
 
@@ -119,7 +117,7 @@ Two things I could not confirm from the code and did not assert:
 2. **3.1.1 — IAP not obvious.** The step-by-step route to the purchase, including the product ID and that it is non-consumable, is stated explicitly.
 3. **5.1.1(v) — account deletion.** Present in Settings; called out so the reviewer does not have to hunt for it.
 4. **2.3.1 — hidden features.** The "Developer tools" section is disclosed and explained rather than left for the reviewer to find and wonder about.
-5. **4.8 — Sign in with Apple.** Only an issue if other third-party sign-in is added. Flagged in Part 2.
+5. **4.8 — Sign in with Apple.** Not engaged: email/password is the only sign-in, with no third-party sign-in in the app.
 
 ---
 
