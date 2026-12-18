@@ -490,6 +490,42 @@
     .status[data-state="error"] { color: var(--danger); }
     .status[data-state="ok"] { color: var(--accent); }
 
+    /* --- Skip notice ------------------------------------------------------ */
+    /* Shown for a few seconds in place of a track that will not play, so the
+       reason can be read at a glance instead of a run of silent skips going
+       past too fast to see. */
+    .skip-notice {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 24px;
+      text-align: center;
+      color: #fff;
+      background: rgba(24, 24, 26, 0.94);
+    }
+
+    .skip-notice[hidden] { display: none; }
+
+    .skip-code {
+      font-size: 30vmin;
+      font-weight: 800;
+      line-height: 0.9;
+      letter-spacing: -0.03em;
+    }
+
+    .skip-detail {
+      max-width: 24em;
+      font-size: 15px;
+      line-height: 1.45;
+      white-space: pre-line;
+      color: rgba(255, 255, 255, 0.86);
+    }
+
     .visually-hidden {
       position: absolute;
       width: 1px; height: 1px;
@@ -636,6 +672,13 @@
     <p class="status" id="songs-status" role="status" aria-live="polite"></p>
 
   </main>
+
+  <!-- Skip notice: one large letter naming the cause, held for a few seconds
+       whenever a track cannot be played. -->
+  <div class="skip-notice" id="songs-skip" role="alert" aria-live="assertive" hidden>
+    <div class="skip-code" id="songs-skip-code"></div>
+    <div class="skip-detail" id="songs-skip-detail"></div>
+  </div>
 
   <!-- Add a song -->
   <dialog class="dialog" id="add-dialog">
@@ -1150,7 +1193,10 @@ WbrSLLv0AlA,Will Young - Leave Right Now,Will Young
       export: document.getElementById('songs-export'),
       source: document.getElementById('songs-source'),
       file: document.getElementById('songs-file'),
-      status: document.getElementById('songs-status')
+      status: document.getElementById('songs-status'),
+      skip: document.getElementById('songs-skip'),
+      skipCode: document.getElementById('songs-skip-code'),
+      skipDetail: document.getElementById('songs-skip-detail')
     };
 
     var addDialog = document.getElementById('add-dialog');
@@ -1169,6 +1215,11 @@ WbrSLLv0AlA,Will Young - Leave Right Now,Will Young
     var player = null;
     var playerReady = false;
     var pendingTrack = null;
+    // When the current load began, so a failure can be timed: an instant
+    // failure points at a removed or un-embeddable video, a slow one at the
+    // network. Plus the timer that holds a skip notice on screen.
+    var loadStartedAt = 0;
+    var skipTimer = null;
 
     /* ---- Playlist persistence ------------------------------------------ */
 
@@ -1193,6 +1244,73 @@ WbrSLLv0AlA,Will Young - Leave Right Now,Will Young
     function setStatus(message, state) {
       el.status.textContent = message || '';
       el.status.dataset.state = state || '';
+    }
+
+    /* ---- Skip notice ---------------------------------------------------- */
+
+    var SKIP_HOLD_MS = 5000;
+
+    /// One letter per cause, so a skip can be read at a glance. 101 and 150
+    /// are the same complaint (embedding disabled) reported under two codes,
+    /// so they share a letter.
+    function skipLetter(code) {
+      switch (code) {
+        case 2: return 'A';
+        case 5: return 'B';
+        case 100: return 'C';
+        case 101:
+        case 150: return 'D';
+        default: return 'E';
+      }
+    }
+
+    function skipMeaning(code) {
+      switch (code) {
+        case 2: return 'The video id is not valid.';
+        case 5: return 'The player could not play it — usually a network fault.';
+        case 100: return 'The video has been removed, or is private.';
+        case 101:
+        case 150: return 'The owner does not allow it to be embedded.';
+        default:
+          return code === -1
+            ? 'Failed with no code reported.'
+            : 'Failed with an unrecognised code (' + code + ').';
+      }
+    }
+
+    function showSkipNotice(code, elapsed) {
+      var track = tracks[currentIndex];
+      el.skipCode.textContent = skipLetter(code);
+      var detail = skipMeaning(code);
+      if (elapsed >= 0) {
+        detail += '  (' + (elapsed / 1000).toFixed(1) + 's to fail)';
+      }
+      if (track) detail += '\nSkipping "' + track.title + '"';
+      el.skipDetail.textContent = detail;
+      el.skip.hidden = false;
+    }
+
+    function hideSkipNotice() {
+      el.skip.hidden = true;
+    }
+
+    /// Holds on the notice before moving on, so a burst of skips on a poor
+    /// connection becomes readable one at a time rather than a blur.
+    function scheduleAdvance() {
+      if (skipTimer) window.clearTimeout(skipTimer);
+      skipTimer = window.setTimeout(function () {
+        skipTimer = null;
+        hideSkipNotice();
+        advance(true);
+      }, SKIP_HOLD_MS);
+    }
+
+    function cancelPendingAdvance() {
+      if (skipTimer) {
+        window.clearTimeout(skipTimer);
+        skipTimer = null;
+      }
+      hideSkipNotice();
     }
 
     /* ---- Rendering ----------------------------------------------------- */
@@ -1326,7 +1444,10 @@ WbrSLLv0AlA,Will Young - Leave Right Now,Will Young
 
     function playIndex(index, userInitiated) {
       if (index < 0 || index >= tracks.length) return;
-      if (userInitiated) failedIds = {};
+      if (userInitiated) {
+        failedIds = {};
+        cancelPendingAdvance();
+      }
       if (playHistory.length === 0 || playHistory[playHistory.length - 1] !== index) {
         playHistory.push(index);
       }
@@ -1337,6 +1458,7 @@ WbrSLLv0AlA,Will Young - Leave Right Now,Will Young
     }
 
     function loadVideo(videoId) {
+      loadStartedAt = Date.now();
       if (player && playerReady) {
         player.loadVideoById(videoId);
       } else {
@@ -1346,6 +1468,7 @@ WbrSLLv0AlA,Will Young - Leave Right Now,Will Young
 
     function cueIndex(index) {
       if (index < 0 || index >= tracks.length) return;
+      cancelPendingAdvance();
       currentIndex = index;
       isPlaying = false;
       renderAll();
@@ -1394,6 +1517,7 @@ WbrSLLv0AlA,Will Young - Leave Right Now,Will Young
     }
 
     function stopPlayback(message) {
+      cancelPendingAdvance();
       isPlaying = false;
       failedIds = {};
       renderAll();
@@ -1413,6 +1537,7 @@ WbrSLLv0AlA,Will Young - Leave Right Now,Will Young
     function next() {
       if (!tracks.length) return;
       failedIds = {};
+      cancelPendingAdvance();
       if (shuffleOn) {
         var index = randomOtherIndex();
         if (index >= 0) playIndex(index, true);
@@ -1425,6 +1550,7 @@ WbrSLLv0AlA,Will Young - Leave Right Now,Will Young
 
     function previous() {
       if (playHistory.length <= 1) return;
+      cancelPendingAdvance();
       playHistory.pop();
       playIndex(playHistory[playHistory.length - 1], true);
     }
@@ -1438,6 +1564,7 @@ WbrSLLv0AlA,Will Young - Leave Right Now,Will Young
 
     window.onYouTubeIframeAPIReady = function () {
       var origin = /^https?:/.test(window.location.origin) ? window.location.origin : '';
+      loadStartedAt = Date.now();
       player = new YT.Player('yt-player', {
         height: '100%',
         width: '100%',
@@ -1452,9 +1579,10 @@ WbrSLLv0AlA,Will Young - Leave Right Now,Will Young
           onReady: function () {
             playerReady = true;
             if (pendingTrack) {
-              player.loadVideoById(pendingTrack);
+              loadVideo(pendingTrack);
               pendingTrack = null;
             } else if (tracks.length) {
+              loadStartedAt = Date.now();
               player.playVideo();
             }
           },
@@ -1463,6 +1591,7 @@ WbrSLLv0AlA,Will Young - Leave Right Now,Will Young
             if (state === YT.PlayerState.PLAYING) {
               isPlaying = true;
               failedIds = {};
+              cancelPendingAdvance();
               renderAll();
             } else if (state === YT.PlayerState.PAUSED) {
               isPlaying = false;
@@ -1472,14 +1601,20 @@ WbrSLLv0AlA,Will Young - Leave Right Now,Will Young
               advance(false);
             }
           },
-          onError: function () {
-            // Codes 2, 5, 100, 101 and 150 all mean "this one will not play".
+          onError: function (event) {
+            // The API reports 2, 5, 100, 101 or 150 here. Rather than lump them
+            // together as "will not play", name the cause in a large letter and
+            // hold it for a few seconds: an instant failure on a blocked video
+            // and a slow one on a poor connection look identical otherwise.
             var track = tracks[currentIndex];
             if (!track) return;
             if (failedIds[track.id]) return; // already handled; ignore repeats
             failedIds[track.id] = true;
+            var code = event && typeof event.data === 'number' ? event.data : -1;
+            var elapsed = loadStartedAt ? Date.now() - loadStartedAt : -1;
             setStatus('"' + track.title + '" cannot be played — skipping.', 'error');
-            advance(true);
+            showSkipNotice(code, elapsed);
+            scheduleAdvance();
           }
         }
       });
