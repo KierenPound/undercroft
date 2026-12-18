@@ -54,21 +54,28 @@ const SHORT_LINK_HOSTS = new Set(['maps.app.goo.gl', 'goo.gl', 'g.co']);
 // the map falls back to PLAIN_STYLE: no base map, but pins, hover cards, the
 // form and everything else still work. README.md covers hosting the tiles
 // yourself on Cloudflare R2, which removes the third party entirely.
-const BASEMAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
+//
+// Bright rather than the Positron style next to it, on colour alone: Positron's
+// land is rgb(242,243,240) and its sea rgb(194,200,202), which is near enough
+// the same tone that the whole west coast reads as one grey slab. Bright keeps
+// the cream land but makes the sea blue and the woodland green, and is the
+// closest of the three to the CARTO Voyager map this replaced. The two are
+// otherwise interchangeable — swap the URL and nothing else changes.
+const BASEMAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/bright';
 
 // What the map shows until that style arrives, and what it keeps if it never
-// does. Positron's grey, roughly, so the swap is not a flash of white.
+// does. Bright's land colour, so the swap is not a flash of another colour.
 const PLAIN_STYLE = {
   version: 8,
   sources: {},
   layers: [
-    { id: 'background', type: 'background', paint: { 'background-color': '#eceff1' } },
+    { id: 'background', type: 'background', paint: { 'background-color': '#f8f4f0' } },
   ],
 };
 
-// Positron draws relief, water, woodland, buildings, roads and boundaries, and
-// puts every name it knows into a symbol layer. Drop those and nothing is left
-// that can write on the map.
+// Bright draws relief, water, woodland, buildings, roads and boundaries across
+// ninety-odd layers, and puts every name it knows into one of its twenty-five
+// symbol layers. Drop those and nothing is left that can write on the map.
 //
 // Sprites and glyphs go with them: both exist only to draw a symbol, and
 // fetching fonts that nothing will use is just a slower page.
