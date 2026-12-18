@@ -1,0 +1,13 @@
+name = "campsite-shortlink"
+main = "short-link.js"
+compatibility_date = "2025-01-01"
+
+# Deploy with:  npx wrangler deploy
+#
+# Set ALLOWED_ORIGIN to the site's real address once Cloudflare Pages has given
+# you one, so the endpoint cannot be called from anywhere else. Comma-separate
+# several, e.g. "https://campsites.pages.dev,https://vans.example.com".
+# "*" is the default when this var is absent — fine for a first run, not
+# something to leave in place.
+[vars]
+ALLOWED_ORIGIN = "*"

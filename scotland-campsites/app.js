@@ -1,0 +1,741 @@
+// Scotland campsites — map, pins and the Add form.
+//
+// Two decisions worth knowing before you read:
+//
+//  * Pins are HTML markers rather than a MapLibre symbol layer. A symbol layer
+//    would be faster with thousands of pins, but it cannot hold an <img>, and
+//    the hover card wants a photo.
+//  * The base map is OpenStreetMap raster tiles. That needs no key and no
+//    billing, which is the whole point of not using Google here. It is also
+//    the least pretty part of this app; see README.md for swapping in vector
+//    tiles if the look starts to matter.
+
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, SHORT_LINK_WORKER } from './config.js';
+
+const BUCKET = 'campsite-photos';
+
+// The browser compresses to these before anything leaves the machine. 600px is
+// about the width of the hover card, so anything larger is wasted bytes.
+const MAX_WIDTH = 600;
+const WEBP_QUALITY = 0.75;
+const MAX_SOURCE_BYTES = 25 * 1024 * 1024;
+
+// Hosts whose short links need a round trip to the Worker to expand. Google
+// Maps gives you one of these when you use Share, and a full URL when you copy
+// the address bar — the latter needs no help at all.
+const SHORT_LINK_HOSTS = new Set(['maps.app.goo.gl', 'goo.gl', 'g.co']);
+
+// --------------------------------------------------------------------------
+// Map furniture
+// --------------------------------------------------------------------------
+
+const OSM_STYLE = {
+  version: 8,
+  sources: {
+    osm: {
+      type: 'raster',
+      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    },
+  },
+  layers: [{ id: 'osm', type: 'raster', source: 'osm' }],
+};
+
+const CITIES = [
+  { name: 'Glasgow', lat: 55.8642, lng: -4.2518 },
+  { name: 'Ayr', lat: 55.4586, lng: -4.6292 },
+  { name: 'Perth', lat: 56.395, lng: -3.4308 },
+  { name: 'Dundee', lat: 56.462, lng: -2.9707 },
+  { name: 'Aberdeen', lat: 57.1497, lng: -2.0943 },
+  { name: 'Inverness', lat: 57.4778, lng: -4.2247 },
+];
+
+// The tiles label plenty of places, but the islands people actually ask about
+// are worth naming in their own right.
+const ISLANDS = [
+  { name: 'Skye', lat: 57.27, lng: -6.2 },
+  { name: 'Mull', lat: 56.46, lng: -6.0 },
+];
+
+const CAMPERVAN_SVG = `
+<svg viewBox="0 0 44 34" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <path d="M3 26V13a3.5 3.5 0 0 1 3.5-3.5H25V26Z" fill="#2f6f4f"/>
+  <path d="M25 9.5h7.6L39 17.6V26H25Z" fill="#245c41"/>
+  <rect x="7" y="13.5" width="7.5" height="6" rx="1.4" fill="#e4f0e8"/>
+  <rect x="17.5" y="13.5" width="5.5" height="6" rx="1.4" fill="#e4f0e8"/>
+  <rect x="28" y="14.5" width="6.5" height="5.5" rx="1.4" fill="#e4f0e8"/>
+  <circle cx="11.5" cy="26.5" r="4" fill="#20211f"/>
+  <circle cx="11.5" cy="26.5" r="1.5" fill="#9aa09b"/>
+  <circle cx="31.5" cy="26.5" r="4" fill="#20211f"/>
+  <circle cx="31.5" cy="26.5" r="1.5" fill="#9aa09b"/>
+</svg>`;
+
+// --------------------------------------------------------------------------
+// Elements
+// --------------------------------------------------------------------------
+
+const panel = document.getElementById('panel');
+const panelPhoto = document.getElementById('panel-photo');
+const panelName = document.getElementById('panel-name');
+const panelCoords = document.getElementById('panel-coords');
+const panelNotes = document.getElementById('panel-notes');
+const panelMaps = document.getElementById('panel-maps');
+const panelPlace = document.getElementById('panel-place');
+const panelEdit = document.getElementById('panel-edit');
+const panelDelete = document.getElementById('panel-delete');
+
+const dialog = document.getElementById('form-dialog');
+const form = document.getElementById('add-form');
+const nameInput = document.getElementById('f-name');
+const urlInput = document.getElementById('f-url');
+const postcodeInput = document.getElementById('f-postcode');
+const notesInput = document.getElementById('f-notes');
+const photoInput = document.getElementById('f-photo');
+const dropZone = document.getElementById('drop');
+const preview = document.getElementById('preview');
+const coordsHint = document.getElementById('coords');
+const formStatus = document.getElementById('form-status');
+const saveButton = document.getElementById('save');
+const formTitle = document.getElementById('form-title');
+const toastEl = document.getElementById('toast');
+
+const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// --------------------------------------------------------------------------
+// Small helpers
+// --------------------------------------------------------------------------
+
+// Everything a visitor types goes through here before it is put in an innerHTML
+// string. There is no login, so anything stored is untrusted input.
+function esc(value) {
+  return String(value ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
+}
+
+function truncate(text, max) {
+  const s = String(text ?? '').trim();
+  if (s.length <= max) return s;
+  return `${s.slice(0, s.lastIndexOf(' ', max) || max).trimEnd()}…`;
+}
+
+let toastTimer;
+function toast(message) {
+  toastEl.textContent = message;
+  toastEl.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toastEl.hidden = true;
+  }, 4000);
+}
+
+function formatCoords(lat, lng) {
+  return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+}
+
+function mapsSearchLink(lat, lng) {
+  return `https://www.google.com/maps/search/?api=1&query=${lat}%2C${lng}`;
+}
+
+function hostOf(raw) {
+  try {
+    return new URL(raw).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+function photoUrl(path) {
+  if (!path) return null;
+  return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+// Used when a photo is replaced or its pin is deleted. Failure is logged rather
+// than raised: the row is already right by then, and a stranded object costs a
+// few kilobytes, while a rollback would cost the edit.
+async function removePhotoObject(path) {
+  if (!path) return;
+  const { error } = await supabase.storage.from(BUCKET).remove([path]);
+  if (error) console.warn('Could not delete the old photo:', error.message);
+}
+
+// --------------------------------------------------------------------------
+// Reading a Google Maps link
+// --------------------------------------------------------------------------
+
+// Google puts coordinates in a Maps URL in three or four different shapes
+// depending on how the link was made. Order matters: !3d/!4d is the marker's
+// own position, while /@lat,lng is only where the map happened to be centred.
+function parseGoogleMapsUrl(raw) {
+  if (!raw) return null;
+  const s = String(raw).trim();
+
+  const patterns = [
+    /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/, // the place itself
+    /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/, // the viewport centre
+    /[?&](?:q|query|center|ll|daddr|destination)=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/i,
+    /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/, // typed by hand
+  ];
+
+  for (const re of patterns) {
+    const m = s.match(re);
+    if (!m) continue;
+    const lat = Number(m[1]);
+    const lng = Number(m[2]);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+      return { lat, lng };
+    }
+  }
+  return null;
+}
+
+// A maps.app.goo.gl link only reveals where it points by following a redirect,
+// which the browser will not let us read across origins. The Worker does it.
+async function expandShortLink(url) {
+  if (!SHORT_LINK_WORKER) return null;
+  try {
+    const res = await fetch(`${SHORT_LINK_WORKER}?url=${encodeURIComponent(url)}`);
+    if (!res.ok) return null;
+    const body = await res.json();
+    return typeof body?.url === 'string' ? body.url : null;
+  } catch {
+    return null;
+  }
+}
+
+// postcodes.io is free, keyless and good enough to place a van in a village.
+async function lookupPostcode(input) {
+  const compact = String(input ?? '').replace(/\s+/g, '');
+  if (!compact) return null;
+  try {
+    const res = await fetch(`https://api.postcodes.io/postcodes/${encodeURIComponent(compact)}`);
+    if (!res.ok) return null;
+    const body = await res.json();
+    const result = body?.result;
+    if (!result) return null;
+    return { lat: result.latitude, lng: result.longitude };
+  } catch {
+    return null;
+  }
+}
+
+// --------------------------------------------------------------------------
+// Photo handling
+// --------------------------------------------------------------------------
+
+function toBlob(canvas, type, quality) {
+  return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+}
+
+// Downscale and re-encode in the browser, so a 4 MB phone photo becomes a
+// ~40 KB thumbnail before it touches the network.
+//
+// This decodes through an <img> rather than createImageBitmap on purpose:
+// browsers apply EXIF orientation to an <img> by default, and without that
+// every portrait photo of a campsite arrives on its side.
+async function compressImage(file) {
+  if (!file || !file.type.startsWith('image/')) {
+    throw new Error('That file is not an image.');
+  }
+  if (file.size > MAX_SOURCE_BYTES) {
+    throw new Error('That image is too big to process in the browser — try a smaller one.');
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = objectUrl;
+    await img.decode();
+
+    const scale = Math.min(1, MAX_WIDTH / img.naturalWidth);
+    const width = Math.max(1, Math.round(img.naturalWidth * scale));
+    const height = Math.max(1, Math.round(img.naturalHeight * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+
+    // WebP is the target. Browsers that cannot encode it quietly hand back a
+    // PNG instead, and a PNG of a photo is enormous — so fall back to JPEG.
+    let blob = await toBlob(canvas, 'image/webp', WEBP_QUALITY);
+    if (!blob || blob.type !== 'image/webp') {
+      blob = await toBlob(canvas, 'image/jpeg', WEBP_QUALITY);
+    }
+    if (!blob) throw new Error('Could not process that image.');
+
+    return { blob, width, height };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+let stagedPhoto = null;
+
+function clearStagedPhoto() {
+  if (stagedPhoto) URL.revokeObjectURL(stagedPhoto.url);
+  stagedPhoto = null;
+  preview.hidden = true;
+  preview.removeAttribute('src');
+  photoInput.value = '';
+}
+
+async function stagePhoto(file) {
+  try {
+    const { blob, width, height } = await compressImage(file);
+    clearStagedPhoto();
+    stagedPhoto = { blob, url: URL.createObjectURL(blob) };
+    preview.src = stagedPhoto.url;
+    preview.hidden = false;
+    setStatus(`Photo ready — ${width}×${height}, ${Math.round(blob.size / 1024)} KB.`);
+  } catch (err) {
+    clearStagedPhoto();
+    setStatus(err.message, true);
+  }
+}
+
+// --------------------------------------------------------------------------
+// The map
+// --------------------------------------------------------------------------
+
+const map = new maplibregl.Map({
+  container: 'map',
+  style: OSM_STYLE,
+  center: [-4.5, 56.9],
+  zoom: 6,
+  minZoom: 4,
+  maxBounds: [
+    [-14, 53],
+    [3, 62],
+  ],
+  attributionControl: { compact: true },
+});
+
+map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-left');
+map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
+
+const hoverPopup = new maplibregl.Popup({
+  closeButton: false,
+  closeOnClick: false,
+  offset: 22,
+  maxWidth: '240px',
+  className: 'hover-popup',
+});
+
+let markers = [];
+
+function drawPlaces() {
+  const add = (place, kind) => {
+    const el = document.createElement('div');
+    el.className = `place-label place-label--${kind}`;
+    el.textContent = place.name;
+    new maplibregl.Marker({ element: el, anchor: 'center' })
+      .setLngLat([place.lng, place.lat])
+      .addTo(map);
+  };
+
+  CITIES.forEach((city) => add(city, 'city'));
+  ISLANDS.forEach((island) => add(island, 'island'));
+}
+
+function showHover(site) {
+  const photo = photoUrl(site.photo_path);
+  const note = truncate(site.notes, 80);
+
+  hoverPopup
+    .setLngLat([site.lng, site.lat])
+    .setHTML(
+      `<div class="hover-card">
+         ${photo ? `<img src="${esc(photo)}" alt="">` : ''}
+         <div class="hover-name">${esc(site.name)}</div>
+         ${note ? `<div class="hover-note">${esc(note)}</div>` : ''}
+       </div>`,
+    )
+    .addTo(map);
+}
+
+function hideHover() {
+  hoverPopup.remove();
+}
+
+// The pin the panel is showing. Edit and Delete act on this, and it is cleared
+// with the panel so neither can fire against a pin that is no longer on screen.
+let panelSite = null;
+
+function openPanel(site) {
+  panelSite = site;
+  const photo = photoUrl(site.photo_path);
+
+  if (photo) {
+    panelPhoto.src = photo;
+    panelPhoto.hidden = false;
+  } else {
+    panelPhoto.removeAttribute('src');
+    panelPhoto.hidden = true;
+  }
+
+  panelName.textContent = site.name;
+  panelCoords.textContent = formatCoords(site.lat, site.lng);
+  panelNotes.textContent = site.notes?.trim() || 'No notes yet.';
+  panelMaps.href = mapsSearchLink(site.lat, site.lng);
+
+  if (site.google_url) {
+    panelPlace.href = site.google_url;
+    panelPlace.hidden = false;
+  } else {
+    panelPlace.hidden = true;
+  }
+
+  panel.hidden = false;
+}
+
+function closePanel() {
+  panel.hidden = true;
+  panelSite = null;
+}
+
+function drawSites(sites) {
+  markers.forEach((marker) => marker.remove());
+  markers = [];
+
+  sites.forEach((site) => {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'van-marker';
+    el.setAttribute('aria-label', site.name);
+    el.innerHTML = CAMPERVAN_SVG;
+
+    el.addEventListener('mouseenter', () => showHover(site));
+    el.addEventListener('mouseleave', hideHover);
+    el.addEventListener('focus', () => showHover(site));
+    el.addEventListener('blur', hideHover);
+    el.addEventListener('click', (event) => {
+      event.stopPropagation();
+      hideHover();
+      openPanel(site);
+    });
+
+    markers.push(
+      new maplibregl.Marker({ element: el, anchor: 'bottom' })
+        .setLngLat([site.lng, site.lat])
+        .addTo(map),
+    );
+  });
+}
+
+async function loadSites() {
+  const { data, error } = await supabase
+    .from('campsites')
+    .select('*')
+    .order('created_at', { ascending: true });
+
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+
+async function refresh() {
+  try {
+    drawSites(await loadSites());
+  } catch (err) {
+    toast(`Could not load campsites: ${err.message}`);
+  }
+}
+
+// --------------------------------------------------------------------------
+// Add or edit a campsite
+// --------------------------------------------------------------------------
+
+// The row the form is changing, or null when it is adding a new one.
+let editingSite = null;
+let pickedCoords = null;
+let pickedMarker = null;
+let picking = false;
+
+function setStatus(message, isError = false) {
+  formStatus.textContent = message ?? '';
+  formStatus.classList.toggle('is-error', Boolean(isError));
+}
+
+function setCoordsHint(coords, source) {
+  if (!coords) {
+    coordsHint.hidden = true;
+    coordsHint.textContent = '';
+    return;
+  }
+  coordsHint.hidden = false;
+  coordsHint.textContent = `Location: ${formatCoords(coords.lat, coords.lng)} — from the ${source}.`;
+}
+
+urlInput.addEventListener('input', () => {
+  const coords = parseGoogleMapsUrl(urlInput.value);
+  if (coords) {
+    setCoordsHint(coords, 'link');
+  } else if (coordsHint.textContent.includes('link')) {
+    setCoordsHint(null);
+  }
+});
+
+document.getElementById('add').addEventListener('click', () => openForm());
+
+document.getElementById('cancel').addEventListener('click', closeForm);
+document.getElementById('panel-close').addEventListener('click', closePanel);
+
+// Escape closes a <dialog> on its own, which would leave the picking state and
+// the row being edited behind. `cancel` fires only for that, never for an
+// explicit .close() from closeForm, so there is no loop.
+dialog.addEventListener('cancel', closeForm);
+
+// Edit and Delete act on whichever pin the panel is showing. The site is read
+// into a local first, because closePanel() clears panelSite.
+panelEdit.addEventListener('click', () => {
+  const site = panelSite;
+  if (!site) return;
+  closePanel();
+  openForm(site);
+});
+
+panelDelete.addEventListener('click', async () => {
+  const site = panelSite;
+  if (!site) return;
+  if (!confirm(`Delete "${site.name}"? This cannot be undone.`)) return;
+
+  panelDelete.disabled = true;
+  try {
+    const { error } = await supabase.from('campsites').delete().eq('id', site.id);
+    if (error) throw new Error(error.message);
+    await removePhotoObject(site.photo_path);
+    closePanel();
+    await refresh();
+    toast(`Deleted ${site.name}.`);
+  } catch (err) {
+    toast(`Could not delete ${site.name}: ${err.message}`);
+  } finally {
+    panelDelete.disabled = false;
+  }
+});
+
+document.getElementById('choose').addEventListener('click', () => photoInput.click());
+photoInput.addEventListener('change', () => {
+  const file = photoInput.files?.[0];
+  if (file) stagePhoto(file);
+});
+
+dropZone.addEventListener('dragover', (event) => {
+  event.preventDefault();
+  dropZone.classList.add('is-over');
+});
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('is-over'));
+dropZone.addEventListener('drop', (event) => {
+  event.preventDefault();
+  dropZone.classList.remove('is-over');
+  const file = event.dataTransfer?.files?.[0];
+  if (file) stagePhoto(file);
+});
+
+// Screenshots are the obvious way to add a photo here, so paste has to work.
+document.addEventListener('paste', (event) => {
+  if (!dialog.open) return;
+  const item = [...(event.clipboardData?.items ?? [])].find((i) => i.type.startsWith('image/'));
+  if (!item) return;
+  event.preventDefault();
+  stagePhoto(item.getAsFile());
+});
+
+document.getElementById('pick').addEventListener('click', () => {
+  picking = true;
+  dialog.close();
+  map.getCanvas().style.cursor = 'crosshair';
+  toast('Click the map to drop the pin, then save.');
+});
+
+map.on('click', (event) => {
+  // Markers live inside the map container, so a click on one reaches this
+  // handler too. Without this the panel would open and immediately close.
+  if (event.originalEvent?.target?.closest?.('.van-marker')) return;
+
+  if (picking) {
+    picking = false;
+    map.getCanvas().style.cursor = '';
+
+    pickedCoords = { lat: event.lngLat.lat, lng: event.lngLat.lng };
+    pickedMarker?.remove();
+    const el = document.createElement('div');
+    el.className = 'pending-marker';
+    pickedMarker = new maplibregl.Marker({ element: el }).setLngLat(event.lngLat).addTo(map);
+
+    setCoordsHint(pickedCoords, 'map');
+    dialog.showModal();
+    return;
+  }
+  closePanel();
+});
+
+// The form is cleared when it is *opened*, not when it is closed. "Pick on the
+// map" closes the dialog to get it out of the way, and clearing on close would
+// throw away the name and notes the moment you reached for the map.
+
+function resetForm() {
+  form.reset();
+  clearStagedPhoto();
+  setStatus('');
+  setCoordsHint(null);
+  pickedCoords = null;
+  pickedMarker?.remove();
+  pickedMarker = null;
+}
+
+// One entry point for both jobs: with a site it edits that pin, without one it
+// adds a new pin.
+function openForm(site = null) {
+  editingSite = site;
+  resetForm();
+
+  if (site) {
+    formTitle.textContent = 'Edit campsite';
+    saveButton.textContent = 'Save changes';
+    nameInput.value = site.name ?? '';
+    urlInput.value = site.google_url ?? '';
+    notesInput.value = site.notes ?? '';
+    setCoordsHint({ lat: site.lat, lng: site.lng }, 'saved pin');
+
+    // The existing photo is shown but deliberately not staged. Nothing is
+    // uploaded, so the stored path survives an edit that only changes notes.
+    const photo = photoUrl(site.photo_path);
+    if (photo) {
+      preview.src = photo;
+      preview.hidden = false;
+    }
+  } else {
+    formTitle.textContent = 'Add a campsite';
+    saveButton.textContent = 'Save campsite';
+  }
+
+  dialog.showModal();
+  nameInput.focus();
+}
+
+function closeForm() {
+  dialog.close();
+  // Not resetForm(): "Pick on the map" closes the dialog mid-edit, and the
+  // typed name and notes have to survive that. Only the picking state is torn
+  // down, so an abandoned pin is not left sitting on the map.
+  editingSite = null;
+  pickedCoords = null;
+  pickedMarker?.remove();
+  pickedMarker = null;
+}
+
+// Coordinates, in descending order of trustworthiness. A pin dropped by hand
+// wins outright: it only exists because "Pick on the map" was pressed, so it is
+// the most recent and most deliberate answer there is — and without that, an
+// edit that re-picks a spot would silently keep the old coordinates from the
+// prefilled link. After it: what the link says, then what the short link
+// resolves to, then the postcode.
+async function resolveLocation() {
+  if (pickedCoords) return { ...pickedCoords, source: 'map' };
+
+  const rawUrl = urlInput.value.trim();
+
+  const fromLink = parseGoogleMapsUrl(rawUrl);
+  if (fromLink) return { ...fromLink, source: 'link' };
+
+  const host = hostOf(rawUrl);
+  if (host && SHORT_LINK_HOSTS.has(host)) {
+    if (!SHORT_LINK_WORKER) {
+      throw new Error(
+        'Short Google links need the Cloudflare Worker. Paste the full address-bar URL instead.',
+      );
+    }
+    const expanded = await expandShortLink(rawUrl);
+    const fromShort = parseGoogleMapsUrl(expanded);
+    if (fromShort) return { ...fromShort, source: 'short link' };
+  }
+
+  const fromPostcode = await lookupPostcode(postcodeInput.value);
+  if (fromPostcode) return { ...fromPostcode, source: 'postcode' };
+
+  throw new Error('No location found. Paste a fuller Google Maps link, add a postcode, or pick on the map.');
+}
+
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  setStatus('');
+
+  const name = nameInput.value.trim();
+  if (!name) {
+    setStatus('Give it a name first.', true);
+    nameInput.focus();
+    return;
+  }
+
+  const site = editingSite;
+  saveButton.disabled = true;
+  try {
+    setStatus('Working out where that is…');
+    let coords;
+    try {
+      coords = await resolveLocation();
+    } catch (err) {
+      // Changing a name or a note must not require re-stating where the pin is,
+      // so an edit with nothing new to geolocate keeps the position it has.
+      if (!site) throw err;
+      coords = { lat: site.lat, lng: site.lng };
+    }
+
+    // Kept unless a new photo is staged, so an edit cannot blank a photo by
+    // accident.
+    let photoPath = site?.photo_path ?? null;
+    let replacedPath = null;
+    if (stagedPhoto) {
+      setStatus('Uploading the photo…');
+      const extension = stagedPhoto.blob.type === 'image/webp' ? 'webp' : 'jpg';
+      const path = `${crypto.randomUUID()}.${extension}`;
+      const { error } = await supabase.storage.from(BUCKET).upload(path, stagedPhoto.blob, {
+        contentType: stagedPhoto.blob.type,
+        cacheControl: '31536000',
+      });
+      if (error) throw new Error(`Photo upload failed: ${error.message}`);
+      replacedPath = photoPath;
+      photoPath = path;
+    }
+
+    setStatus('Saving…');
+    const row = {
+      name,
+      lat: coords.lat,
+      lng: coords.lng,
+      google_url: urlInput.value.trim() || null,
+      notes: notesInput.value.trim() || null,
+      photo_path: photoPath,
+    };
+
+    const { error } = site
+      ? await supabase.from('campsites').update(row).eq('id', site.id)
+      : await supabase.from('campsites').insert(row);
+    if (error) throw new Error(error.message);
+
+    // Only once the row is safely changed. The other person may be looking at
+    // the old photo right now, and a row pointing at a missing object is worse
+    // than a few orphaned kilobytes.
+    if (replacedPath) await removePhotoObject(replacedPath);
+
+    closeForm();
+    closePanel();
+    await refresh();
+    toast(site ? `Updated ${name}.` : `Added ${name}.`);
+  } catch (err) {
+    setStatus(err.message, true);
+  } finally {
+    saveButton.disabled = false;
+  }
+});
+
+// --------------------------------------------------------------------------
+
+drawPlaces();
+refresh();

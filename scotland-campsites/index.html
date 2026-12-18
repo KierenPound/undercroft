@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Unindexed: this is a shared page for two people, not a public site. The
+     _headers file sets the same thing at the HTTP level. -->
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<title>Scotland campsites</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <h1>Scotland campsites</h1>
+  <button id="add" class="btn primary" type="button">Add campsite</button>
+</header>
+
+<div id="map"></div>
+
+<!-- Opened by clicking a pin: full notes and the link out to Google. -->
+<aside id="panel" class="panel" hidden aria-live="polite">
+  <button id="panel-close" class="panel-close" type="button" aria-label="Close">&times;</button>
+  <img id="panel-photo" class="panel-photo" alt="" hidden>
+  <h2 id="panel-name"></h2>
+  <p id="panel-coords" class="panel-coords"></p>
+  <p id="panel-notes" class="panel-notes"></p>
+  <div class="panel-actions">
+    <a id="panel-maps" class="btn primary" target="_blank" rel="noopener">Open in Google Maps</a>
+    <a id="panel-place" class="btn ghost" target="_blank" rel="noopener" hidden>Place page</a>
+    <button id="panel-edit" class="btn ghost" type="button">Edit</button>
+    <button id="panel-delete" class="btn ghost danger" type="button">Delete</button>
+  </div>
+</aside>
+
+<dialog id="form-dialog" class="dialog">
+  <form id="add-form" novalidate>
+    <h2 id="form-title">Add a campsite</h2>
+
+    <label class="field">
+      <span>Name</span>
+      <input id="f-name" type="text" autocomplete="off" placeholder="Sligachan, Isle of Skye">
+    </label>
+
+    <label class="field">
+      <span>Google Maps link</span>
+      <input id="f-url" type="text" autocomplete="off" inputmode="url"
+             placeholder="Paste the address-bar URL or a maps.app.goo.gl link">
+    </label>
+
+    <div class="field-row">
+      <label class="field">
+        <span>Or a postcode</span>
+        <input id="f-postcode" type="text" autocomplete="off" placeholder="IV54 8LU">
+      </label>
+      <button id="pick" class="btn ghost" type="button">Pick on the map</button>
+    </div>
+
+    <p id="coords" class="hint" hidden></p>
+
+    <label class="field">
+      <span>Notes</span>
+      <textarea id="f-notes" rows="4"
+                placeholder="Access, water, the road in, whether it floods…"></textarea>
+    </label>
+
+    <div class="field">
+      <span>Photo</span>
+      <div id="drop" class="drop">
+        <input id="f-photo" type="file" accept="image/*" hidden>
+        <p>Drop an image here, paste one with &#8984;V, or
+          <button type="button" id="choose" class="link">choose a file</button>.</p>
+      </div>
+      <img id="preview" class="preview" alt="" hidden>
+    </div>
+
+    <p id="form-status" class="hint" role="status"></p>
+
+    <div class="dialog-actions">
+      <button type="button" id="cancel" class="btn ghost">Cancel</button>
+      <button type="submit" id="save" class="btn primary">Save campsite</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
