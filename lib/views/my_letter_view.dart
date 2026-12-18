@@ -356,8 +356,8 @@ class _VideoToYouSectionState extends ConsumerState<_VideoToYouSection> {
   /// Picks a clip from the camera or the photo library and stores it.
   ///
   /// A clip over the small threshold is compressed on the device first, so a
-  /// longer message can still fit the 100 MB limit — what has to fit is the
-  /// number of bytes that reach storage, not how long the recording is.
+  /// longer message can still fit inside the upload limit — what has to fit is
+  /// the number of bytes that reach storage, not how long the recording is.
   Future<void> _addVideo(ImageSource source) async {
     final section = ref.read(sectionProvider(widget.sectionId)).valueOrNull;
     if (section == null) return;
@@ -398,7 +398,8 @@ class _VideoToYouSectionState extends ConsumerState<_VideoToYouSection> {
         MediaPipeline.validateWebVideoSize(bytes.length);
       } on ArgumentError {
         _showMessage(
-          'That video is over the 100 MB limit. Try a shorter or smaller clip.',
+          'That video is over the ${MediaPipeline.maxWebVideoMb} MB limit. '
+          'Try a shorter or smaller clip.',
         );
         return;
       }
@@ -707,11 +708,27 @@ class _VideoToYouSectionState extends ConsumerState<_VideoToYouSection> {
 }
 
 /// The explanatory note beneath the "My Video to You" clip.
+///
+/// A browser cannot record — `image_picker` has no web camera, and a clip
+/// captured by some other tool would be WebM often enough that the native
+/// player could not decode it — so the web wording points at the phone app for
+/// recording and only offers the pre-recorded file route.
 class _VideoNote extends StatelessWidget {
   const _VideoNote();
 
   @override
   Widget build(BuildContext context) {
+    final sizeMb = MediaPipeline.maxWebVideoMb;
+    final message = kIsWeb
+        ? 'Choose a video from your own computer — up to $sizeMb MB — or '
+            'record one with the UnderCroft app on your phone. Either way it '
+            'stays private with your estate, so your family can watch it '
+            'alongside your letter.'
+        : 'Say something in your own voice. Record a short message, or '
+            'choose one from this device — it stays private with your '
+            'estate, so your family can watch it alongside your letter. '
+            'Up to $sizeMb MB; maybe 10 minutes if sitting still.';
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
@@ -726,10 +743,7 @@ class _VideoNote extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Say something in your own voice. Record a short message, or '
-              'choose one from this device — it stays private with your '
-              'estate, so your family can watch it alongside your letter. '
-              'Up to 150 MB; maybe 10 minutes if sitting still.',
+              message,
               style: TextStyle(
                 fontSize: 12.5,
                 height: 1.45,
@@ -762,14 +776,21 @@ class _VideoButtons extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Expanded(
-          child: _VideoActionButton(
-            label: hasVideo ? 'Replace' : 'Record',
-            icon: hasVideo ? Icons.refresh_outlined : Icons.videocam_outlined,
-            onPressed: busy ? null : onRecord,
+        // No recorder on web: a browser cannot reach a camera through
+        // `image_picker`, and a clip captured by some other tool is often WebM,
+        // which the native player cannot decode on the phone. The note points
+        // at the mobile app instead, so the browser is offered Choose (and
+        // Remove) only.
+        if (!kIsWeb) ...[
+          Expanded(
+            child: _VideoActionButton(
+              label: hasVideo ? 'Replace' : 'Record',
+              icon: hasVideo ? Icons.refresh_outlined : Icons.videocam_outlined,
+              onPressed: busy ? null : onRecord,
+            ),
           ),
-        ),
-        const SizedBox(width: 8),
+          const SizedBox(width: 8),
+        ],
         Expanded(
           child: _VideoActionButton(
             label: 'Choose',

@@ -8,7 +8,7 @@ import 'package:undercroft/services/media_storage_service.dart';
 
 void main() {
   group('MediaStorageService', () {
-    test('enforces the 100 MiB client-side upload limit', () {
+    test('enforces the 150 MiB client-side upload limit', () {
       expect(
         () => MediaStorageService.validateUploadSize(
           MediaStorageService.maxUploadBytes,

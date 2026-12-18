@@ -4,6 +4,8 @@ import 'package:image/image.dart' as img;
 import 'package:pdfx/pdfx.dart';
 import 'package:video_compressor_plus/video_compressor_plus.dart';
 
+import 'media_storage_service.dart';
+
 /// Builds the lightweight JPEG previews that ride alongside a stored original,
 /// and decides how a picked video is prepared on each platform.
 ///
@@ -27,22 +29,28 @@ class MediaPipeline {
   static const int thumbnailJpegQuality = 80;
 
   /// The ceiling for a video uploaded straight from the browser, where there
-  /// is no on-device compressor to shrink it first.
-  static const int maxWebVideoBytes = 100 * 1024 * 1024;
+  /// is no on-device compressor to shrink it first. Web has to fit the picked
+  /// clip as it stands, so this is deliberately the same cap every other
+  /// upload meets rather than a smaller number of its own: a lower web gate
+  /// would refuse a clip that storage would happily have accepted.
+  static const int maxWebVideoBytes = MediaStorageService.maxUploadBytes;
+
+  /// [maxWebVideoBytes] in whole megabytes, for copy that quotes the limit.
+  static int get maxWebVideoMb => maxWebVideoBytes ~/ (1024 * 1024);
 
   /// Whether on-device video compression is available. Web uploads the
   /// original bytes directly and never runs the compressor.
   bool get canCompressVideo => !kIsWeb;
 
-  /// Enforces the web video ceiling. Mobile rejects at the shared 150 MiB
-  /// attachment cap instead, after compression has had its turn.
+  /// Enforces the web video ceiling. Mobile rejects at the shared cap instead,
+  /// after compression has had its turn.
   static void validateWebVideoSize(int sizeBytes) {
     if (sizeBytes < 0 || sizeBytes > maxWebVideoBytes) {
       throw ArgumentError.value(
         sizeBytes,
         'sizeBytes',
         'A video uploaded from the browser must be at most $maxWebVideoBytes '
-            'bytes (100 MB).',
+            'bytes ($maxWebVideoMb MB).',
       );
     }
   }
