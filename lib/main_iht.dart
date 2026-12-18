@@ -30,6 +30,11 @@ class IhtModellerApp extends StatelessWidget {
     return MaterialApp(
       title: 'Inheritance Tax Modeller',
       debugShowCheckedModeBanner: false,
+      // Matched to the app: the modeller shows and stores dates as dd/mm/yyyy,
+      // so the date picker must not fall back to the US mm/dd/yyyy order.
+      locale: const Locale('en', 'GB'),
+      supportedLocales: const [Locale('en', 'GB')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       // The app's default scheme, read directly rather than through
       // ThemeController: a colour preference stored on one device has no
       // meaning here, and reaching for it would pull SharedPreferences into

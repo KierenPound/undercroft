@@ -544,6 +544,13 @@ class UnderCroftApp extends ConsumerWidget {
       theme: AppTheme.light(palette),
       darkTheme: AppTheme.dark(palette),
       themeMode: ThemeMode.light,
+      // The app is British throughout, so pin the locale to en-GB rather than
+      // letting it fall back to en-US. Without this the Material date picker
+      // renders dates in US order (mm/dd/yyyy) even though the modeller stores
+      // and shows them as dd/mm/yyyy, so the picker and the field disagreed.
+      locale: const Locale('en', 'GB'),
+      supportedLocales: const [Locale('en', 'GB')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       routerConfig: _router,
       // Sits above the router so the lock screen covers every route without
       // disturbing the navigation stack.

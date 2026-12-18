@@ -101,9 +101,13 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
       final repository = ref.read(ihtScenarioRepositoryProvider);
       final estateId = await ref.read(estateIdProvider.future);
       final plan = await ref.read(ihtPlanProvider.future);
-      // A plan that has never been saved has no names in it yet, and the estate
-      // already knows who its owners are from `about_you`, so start from those.
-      if (plan.updatedAt == null) await _seedOwnerNames(plan);
+      // The estate already knows who its owners are from `about_you`, so a plan
+      // with no names in it starts from those records. This runs on every load,
+      // not only for a plan that has never been saved: the modeller creates and
+      // saves its first plan the moment it is opened, which can be before the
+      // owner has been recorded, and such a plan would otherwise stay nameless
+      // for good.
+      final seeded = await _seedOwnerNames(plan);
       // Jurisdiction is the estate's setting rather than the plan's, so it is
       // read on every load: changing the process region in Settings brings the
       // modeller with it, saved plan or not.
@@ -122,7 +126,7 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
       });
       // A brand-new plan has no row yet, and a changed one has just moved, so
       // give it one now rather than waiting for the first edit.
-      if ((plan.updatedAt == null || trimmed || regionMoved) &&
+      if ((plan.updatedAt == null || seeded || trimmed || regionMoved) &&
           estateId.isNotEmpty) {
         _write();
       }
@@ -132,21 +136,33 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
     }
   }
 
-  /// Names the owners from the estate's saved identity records.
+  /// Names the owners from the estate's saved identity records, returning true
+  /// if anything was filled in.
   ///
-  /// Only ever called for a plan that has never been saved, so it can only fill
-  /// a blank; a plan already in the database keeps whatever it holds. A failed
+  /// Only a plan with no owner names at all is seeded, so the names are filled
+  /// once and a plan that already holds them keeps them: the fields are
+  /// editable, so re-seeding could only overwrite a correction. That also makes
+  /// this safe to run on every load rather than only on a plan that has never
+  /// been saved — which it has to be, because the modeller saves its first plan
+  /// on open, potentially before the estate has recorded an owner. A failed
   /// lookup is left silent — the names are editable, so the worst case is
   /// typing what would have been filled in. The record holds a full name; only
   /// its first name goes in.
-  Future<void> _seedOwnerNames(IhtPlan plan) async {
+  Future<bool> _seedOwnerNames(IhtPlan plan) async {
+    if (plan.owners.isEmpty ||
+        plan.owners.any((owner) => owner.name.trim().isNotEmpty)) {
+      return false;
+    }
     try {
       final records = await ref.read(aboutYouListProvider.future);
       ihtSeedOwnerNames(
         plan,
         records.map((record) => _firstName(record.fullName)).toList(),
       );
-    } catch (_) {}
+      return plan.owners.any((owner) => owner.name.isNotEmpty);
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Points the plan at the estate's process region, which Settings owns. True
@@ -257,6 +273,10 @@ class _IhtPlannerViewState extends ConsumerState<IhtPlannerView> {
     );
     if (confirmed != true || !mounted) return;
     final fresh = IhtPlan.fresh();
+    // Clearing is a fresh start, so the owners are re-named from the estate's
+    // identity records just as they are on a first visit. Without this the
+    // cleared model came back nameless even after the owner was recorded.
+    await _seedOwnerNames(fresh);
     await _seedJurisdiction(fresh);
     if (!mounted) return;
     setState(() {
