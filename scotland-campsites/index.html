@@ -20,20 +20,23 @@
 
 <div id="map"></div>
 
-<!-- Opened by clicking a pin: the full notes, and the link out to its Google
-     listing when one was saved. Drag the heading to move it off the map. -->
-<aside id="panel" class="panel" hidden aria-live="polite">
-  <button id="panel-close" class="panel-close" type="button" aria-label="Close">&times;</button>
-  <img id="panel-photo" class="panel-photo" alt="" hidden>
-  <h2 id="panel-name"></h2>
-  <p id="panel-coords" class="panel-coords"></p>
-  <p id="panel-notes" class="panel-notes"></p>
-  <div class="panel-actions">
-    <a id="panel-place" class="btn ghost" target="_blank" rel="noopener" hidden>Campsite page</a>
-    <button id="panel-edit" class="btn ghost" type="button">Edit</button>
-    <button id="panel-delete" class="btn ghost danger" type="button">Delete</button>
-  </div>
-</aside>
+<!-- Cloned once per open campsite, so several can sit on the map at the same
+     time. Nothing is remembered across a reload — close the tab and they are
+     gone. Drag any card by its body to move it off the pin it came from. -->
+<template id="panel-template">
+  <aside class="panel" aria-live="polite">
+    <button class="panel-close" type="button" aria-label="Close">&times;</button>
+    <img class="panel-photo" alt="" hidden>
+    <h2 class="panel-name"></h2>
+    <p class="panel-coords"></p>
+    <p class="panel-notes"></p>
+    <div class="panel-actions">
+      <a class="panel-place btn ghost" target="_blank" rel="noopener" hidden>Campsite page</a>
+      <button class="panel-edit btn ghost" type="button">Edit</button>
+      <button class="panel-delete btn ghost danger" type="button">Delete</button>
+    </div>
+  </aside>
+</template>
 
 <dialog id="form-dialog" class="dialog">
   <form id="add-form" novalidate>

@@ -147,14 +147,7 @@ const CAMPERVAN_SVG = `
 // Elements
 // --------------------------------------------------------------------------
 
-const panel = document.getElementById('panel');
-const panelPhoto = document.getElementById('panel-photo');
-const panelName = document.getElementById('panel-name');
-const panelCoords = document.getElementById('panel-coords');
-const panelNotes = document.getElementById('panel-notes');
-const panelPlace = document.getElementById('panel-place');
-const panelEdit = document.getElementById('panel-edit');
-const panelDelete = document.getElementById('panel-delete');
+const panelTemplate = document.getElementById('panel-template');
 
 const dialog = document.getElementById('form-dialog');
 const form = document.getElementById('add-form');
@@ -444,39 +437,151 @@ function hideHover() {
   hoverPopup.remove();
 }
 
-// The pin the panel is showing. Edit and Delete act on this, and it is cleared
-// with the panel so neither can fire against a pin that is no longer on screen.
-let panelSite = null;
+// --------------------------------------------------------------------------
+// The click panels
+// --------------------------------------------------------------------------
 
+// One panel per open campsite, so two sites can be read side by side instead of
+// the second replacing the first. Each is a clone of the template in the page,
+// held here by site id and thrown away when it is closed. Nothing is kept
+// anywhere that outlives the page, so a reload starts with an empty map, which
+// is what was wanted.
+const panels = new Map();
+
+// Raised on every click and every new card, so whichever you are reading is on
+// top. Starts above the topbar's 20 and stops well short of the toast's 40.
+let panelZ = 30;
+
+// Opens the pin's panel, or brings it forward if that pin already has one.
 function openPanel(site) {
-  panelSite = site;
+  const key = String(site.id);
+
+  const open = panels.get(key);
+  if (open) {
+    raisePanel(open.el);
+    return;
+  }
+
+  const el = panelTemplate.content.firstElementChild.cloneNode(true);
   const photo = photoUrl(site.photo_path);
 
   if (photo) {
-    panelPhoto.src = photo;
-    panelPhoto.hidden = false;
-  } else {
-    panelPhoto.removeAttribute('src');
-    panelPhoto.hidden = true;
+    const img = el.querySelector('.panel-photo');
+    img.src = photo;
+    img.hidden = false;
   }
 
-  panelName.textContent = site.name;
-  panelCoords.textContent = formatCoords(site.lat, site.lng);
-  panelNotes.textContent = site.notes?.trim() || 'No notes yet.';
+  el.querySelector('.panel-name').textContent = site.name;
+  el.querySelector('.panel-coords').textContent = formatCoords(site.lat, site.lng);
+  el.querySelector('.panel-notes').textContent = site.notes?.trim() || 'No notes yet.';
 
   if (site.google_url) {
-    panelPlace.href = site.google_url;
-    panelPlace.hidden = false;
-  } else {
-    panelPlace.hidden = true;
+    const place = el.querySelector('.panel-place');
+    place.href = site.google_url;
+    place.hidden = false;
   }
 
-  panel.hidden = false;
+  // Each new card starts a little further down and across than the last, so it
+  // does not land squarely on the one before it. The drag takes over from there,
+  // and the offsets start again after five.
+  const step = (panels.size % 5) * 26;
+  el.style.setProperty('--panel-x', `calc(16px + ${step}px)`);
+  el.style.setProperty('--panel-y', `calc(var(--topbar) + 16px + ${step}px)`);
+
+  el.querySelector('.panel-close').addEventListener('click', () => closePanel(key));
+  el.querySelector('.panel-edit').addEventListener('click', () => {
+    closePanel(key);
+    openForm(site);
+  });
+  el.querySelector('.panel-delete').addEventListener('click', () => deleteSite(site, el));
+
+  // Clicking a card lifts it above the others, which is what you expect of
+  // something that can now overlap.
+  el.addEventListener('pointerdown', () => raisePanel(el));
+  makePanelDraggable(el);
+
+  document.body.append(el);
+  panels.set(key, { el, site });
+  raisePanel(el);
 }
 
-function closePanel() {
-  panel.hidden = true;
-  panelSite = null;
+function raisePanel(el) {
+  el.style.zIndex = String(++panelZ);
+}
+
+function closePanel(key) {
+  const entry = panels.get(key);
+  if (!entry) return;
+  entry.el.remove();
+  panels.delete(key);
+}
+
+function closeAllPanels() {
+  panels.forEach((entry) => entry.el.remove());
+  panels.clear();
+}
+
+async function deleteSite(site, el) {
+  if (!confirm(`Delete "${site.name}"? This cannot be undone.`)) return;
+
+  const button = el.querySelector('.panel-delete');
+  button.disabled = true;
+  try {
+    const { error } = await supabase.from('campsites').delete().eq('id', site.id);
+    if (error) throw new Error(error.message);
+    await removePhotoObject(site.photo_path);
+    closePanel(String(site.id));
+    await refresh();
+    toast(`Deleted ${site.name}.`);
+  } catch (err) {
+    toast(`Could not delete ${site.name}: ${err.message}`);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+// A card can be dragged by anything on it that is not a control or the notes:
+// pressing a button must not start a move, and the notes stay selectable so an
+// address can be copied out of them. Below 621px the panel is a fixed bottom
+// sheet in the stylesheet, so the drag stands aside there rather than fighting
+// it.
+function makePanelDraggable(el) {
+  let grab = null;
+
+  el.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    if (event.target.closest('button, a, input, textarea, .panel-notes')) return;
+    if (!window.matchMedia('(min-width: 621px)').matches) return;
+
+    const rect = el.getBoundingClientRect();
+    grab = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    el.style.setProperty('--panel-x', `${rect.left}px`);
+    el.style.setProperty('--panel-y', `${rect.top}px`);
+    el.setPointerCapture(event.pointerId);
+    el.classList.add('is-dragging');
+    event.preventDefault();
+  });
+
+  el.addEventListener('pointermove', (event) => {
+    if (!grab) return;
+    const rect = el.getBoundingClientRect();
+    const maxX = Math.max(8, window.innerWidth - rect.width - 8);
+    const maxY = Math.max(8, window.innerHeight - rect.height - 8);
+    const x = Math.min(Math.max(8, event.clientX - grab.x), maxX);
+    const y = Math.min(Math.max(8, event.clientY - grab.y), maxY);
+    el.style.setProperty('--panel-x', `${x}px`);
+    el.style.setProperty('--panel-y', `${y}px`);
+  });
+
+  const end = (event) => {
+    if (!grab) return;
+    grab = null;
+    el.classList.remove('is-dragging');
+    if (el.hasPointerCapture(event.pointerId)) el.releasePointerCapture(event.pointerId);
+  };
+
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
 }
 
 function drawSites(sites) {
@@ -572,84 +677,11 @@ clearUrl.addEventListener('click', () => {
 document.getElementById('add').addEventListener('click', () => openForm());
 
 document.getElementById('cancel').addEventListener('click', closeForm);
-document.getElementById('panel-close').addEventListener('click', closePanel);
 
 // Escape closes a <dialog> on its own, which would leave the picking state and
 // the row being edited behind. `cancel` fires only for that, never for an
 // explicit .close() from closeForm, so there is no loop.
 dialog.addEventListener('cancel', closeForm);
-
-// Edit and Delete act on whichever pin the panel is showing. The site is read
-// into a local first, because closePanel() clears panelSite.
-panelEdit.addEventListener('click', () => {
-  const site = panelSite;
-  if (!site) return;
-  closePanel();
-  openForm(site);
-});
-
-panelDelete.addEventListener('click', async () => {
-  const site = panelSite;
-  if (!site) return;
-  if (!confirm(`Delete "${site.name}"? This cannot be undone.`)) return;
-
-  panelDelete.disabled = true;
-  try {
-    const { error } = await supabase.from('campsites').delete().eq('id', site.id);
-    if (error) throw new Error(error.message);
-    await removePhotoObject(site.photo_path);
-    closePanel();
-    await refresh();
-    toast(`Deleted ${site.name}.`);
-  } catch (err) {
-    toast(`Could not delete ${site.name}: ${err.message}`);
-  } finally {
-    panelDelete.disabled = false;
-  }
-});
-
-// The panel opens over the map and can cover the pin you just clicked, so its
-// heading doubles as a grip: drag it out of the way. The heading only, so the
-// notes still scroll, the text still selects and the buttons still press — and
-// not in the compact layout, where the panel is pinned to the screen's edge as
-// a sheet and moving it would only fight the stylesheet.
-//
-// The drag writes --panel-x / --panel-y rather than left and top, which leaves
-// the stylesheet in charge of the default corner and lets the sheet override
-// win on a narrow screen even after the panel has been moved.
-let panelGrab = null;
-
-panelName.addEventListener('pointerdown', (event) => {
-  if (event.button !== 0 || !window.matchMedia('(min-width: 621px)').matches) return;
-  const rect = panel.getBoundingClientRect();
-  panelGrab = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-  panel.style.setProperty('--panel-x', `${rect.left}px`);
-  panel.style.setProperty('--panel-y', `${rect.top}px`);
-  panelName.setPointerCapture(event.pointerId);
-  panelName.classList.add('is-dragging');
-  event.preventDefault();
-});
-
-panelName.addEventListener('pointermove', (event) => {
-  if (!panelGrab) return;
-  const rect = panel.getBoundingClientRect();
-  const maxX = Math.max(8, window.innerWidth - rect.width - 8);
-  const maxY = Math.max(8, window.innerHeight - rect.height - 8);
-  const x = Math.min(Math.max(8, event.clientX - panelGrab.x), maxX);
-  const y = Math.min(Math.max(8, event.clientY - panelGrab.y), maxY);
-  panel.style.setProperty('--panel-x', `${x}px`);
-  panel.style.setProperty('--panel-y', `${y}px`);
-});
-
-function endPanelGrab(event) {
-  if (!panelGrab) return;
-  panelGrab = null;
-  panelName.classList.remove('is-dragging');
-  if (panelName.hasPointerCapture(event.pointerId)) panelName.releasePointerCapture(event.pointerId);
-}
-
-panelName.addEventListener('pointerup', endPanelGrab);
-panelName.addEventListener('pointercancel', endPanelGrab);
 
 document.getElementById('choose').addEventListener('click', () => photoInput.click());
 photoInput.addEventListener('change', () => {
@@ -704,7 +736,10 @@ map.on('click', (event) => {
     dialog.showModal();
     return;
   }
-  closePanel();
+
+  // A click on the map itself clears the whole desk of cards. A pan is a drag
+  // rather than a click, so moving the map about does not disturb them.
+  closeAllPanels();
 });
 
 // The form is cleared when it is *opened*, not when it is closed. "Pick on the
@@ -857,7 +892,9 @@ form.addEventListener('submit', async (event) => {
     if (replacedPath) await removePhotoObject(replacedPath);
 
     closeForm();
-    closePanel();
+    // Only the card being edited goes. The others on screen are a different
+    // site's notes and none of this edit's business.
+    if (site) closePanel(String(site.id));
     await refresh();
     toast(site ? `Updated ${name}.` : `Added ${name}.`);
   } catch (err) {

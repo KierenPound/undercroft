@@ -182,14 +182,23 @@ html, body {
   font-size: 19px;
   line-height: 1.25;
   letter-spacing: -0.01em;
-  /* The heading is the panel's drag grip. touch-action keeps a touch drag from
-     scrolling the page instead. */
+}
+
+/* A card is moved by dragging it. These are the parts that show the grip and
+   take over touch, so a touch drag moves the card instead of scrolling the
+   page; the notes are left out of both so their text can still be selected. */
+.panel-photo,
+.panel h2,
+.panel-coords {
   cursor: move;
   touch-action: none;
   user-select: none;
 }
 
-.panel h2.is-dragging { cursor: grabbing; }
+.panel.is-dragging { cursor: grabbing; }
+.panel.is-dragging .panel-photo,
+.panel.is-dragging h2,
+.panel.is-dragging .panel-coords { cursor: grabbing; }
 
 .panel-photo {
   display: block;
