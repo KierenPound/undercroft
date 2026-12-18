@@ -61,20 +61,34 @@ endpoint can't be called from anywhere else.
 
 ### 4. Cloudflare Pages
 
-Either connect the repo, or upload the folder directly:
+Create the project once — from the dashboard, or from here, which also does the
+first upload:
 
 ```
 npx wrangler pages deploy . --project-name scotland-campsites
 ```
 
-No build command, no output directory — it's all static.
+No build command, no output directory — it's all static. The project has to
+exist before the workflow runs: `wrangler pages deploy` creates a project that
+is not already there, so a typo would leave a stray one behind.
+
+Then attach the hostname: **Pages project → Custom domains → add
+`campsites.undercroftvault.com`**. The domain is already a zone in the same
+Cloudflare account, so Cloudflare writes the DNS record and the certificate
+itself; there is nothing to add by hand in DNS.
+
+After that, `.github/workflows/deploy-scotland-campsites.yml` redeploys on any
+push that touches this folder, using the same two Cloudflare secrets the other
+workflows use. It can also be run by hand from the Actions tab. The alternative
+is the Pages Git integration — connect the repo, root directory
+`scotland-campsites`, empty build command, output directory `/`.
 
 ### 5. Put Cloudflare Access in front (do this)
 
 This is the step that actually makes the thing private. **Zero Trust →
-Access → Applications → Add an application → Self-hosted**, point it at your
-Pages domain, and add a policy allowing your two email addresses. Free for up
-to 50 users.
+Access → Applications → Add an application → Self-hosted**, point it at
+`campsites.undercroftvault.com`, and add a policy allowing your two email
+addresses. Free for up to 50 users.
 
 Without it, the URL is the only thing between your campsite list and the
 internet, and the `noindex` tag only asks crawlers politely.
