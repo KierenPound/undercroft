@@ -1251,8 +1251,8 @@ WbrSLLv0AlA,Will Young - Leave Right Now,Will Young
     var SKIP_HOLD_MS = 5000;
 
     /// One letter per cause, so a skip can be read at a glance. 101 and 150
-    /// are the same complaint (embedding disabled) reported under two codes,
-    /// so they share a letter.
+    /// cover the same blocked-video case — and 150 also turns up when YouTube
+    /// wants a sign-in on this device — so they share a letter.
     function skipLetter(code) {
       switch (code) {
         case 2: return 'A';
@@ -1270,7 +1270,8 @@ WbrSLLv0AlA,Will Young - Leave Right Now,Will Young
         case 5: return 'The player could not play it — usually a network fault.';
         case 100: return 'The video has been removed, or is private.';
         case 101:
-        case 150: return 'The owner does not allow it to be embedded.';
+        case 150: return 'Blocked by YouTube — either the owner does not allow '
+            + 'embedding, or this device is being asked to sign in.';
         default:
           return code === -1
             ? 'Failed with no code reported.'
