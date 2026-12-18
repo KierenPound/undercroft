@@ -195,3 +195,52 @@ Global answers: **all data encrypted in transit — Yes**; **users can request d
   you choose to call it out in the review notes.
 - If a recorded video keeps its **soundtrack**, add *Audio Data* (Apple) / *Voice or sound
   recordings* (Play) to match; the current answer treats a recording as a video file.
+
+---
+
+## 7. Release notes for the 1.0.2 submission
+
+Written against the live **1.0.1**, whose last store build predates the IHT Modeller (it reached the
+app on 2026-12-11), so everything below is new since that release. Limits: App Store "What's New" is
+4000 characters, Play's release notes 500 per language.
+
+### 7.1 App Store — What's New in This Version (paste-ready)
+
+```text
+IHT MODELLER — NEW
+Open it from the home dashboard. It estimates the inheritance tax on the estate at the first and
+second death, models the 6 April 2027 change that starts bringing unused pension pots into the
+estate, and uses Scottish rates when the estate is in Scotland. An inheritance-tax summary now
+prints with the estate document. It is a working estimate to help you plan — not advice — and the
+page says so.
+
+INVITATIONS
+An invitation you print, email or share now carries the App Store and Google Play links and a QR
+code, so the person you are asking can find the app.
+
+PHOTOS AND VIDEO
+Photos are stored with a 480 px thumbnail beside the original, so estate pages open faster. A clip
+with no stored thumbnail shows its own first frame instead of a placeholder, and a video chosen
+from a browser says up front that it has to be under 150 MB.
+
+APP LOCK
+The lock now engages only once you are signed in, so it no longer appears over the sign-in screen,
+and its look matches the rest of the app.
+
+APPEARANCE
+A new gravestone mark for the app icon and the sign-in screen, with the colour palette brought
+together.
+```
+
+### 7.2 Play Console — release notes (paste-ready, well under 500 characters)
+
+```text
+What's new in 1.0.2
+
+• New: the IHT Modeller — estimate inheritance tax at the first and second death, including the
+  April 2027 pension change and Scottish rules.
+• Invitations now carry store links and a QR code.
+• Faster photo pages, and video clips show their own first frame.
+• App lock refined; new gravestone app icon.
+```
+
