@@ -60,12 +60,16 @@ const BASEMAP_STYLE = {
   layers: [{ id: 'basemap', type: 'raster', source: 'basemap' }],
 };
 
-// Every place name on the map comes from one of the three lists below. The
+// Every place name on the map comes from one of the two lists below. The
 // basemap labels nothing, so a name appears only because there is a line here.
 //
-// The first six were the brief. The rest fill in what that left: the west coast
-// up to the far north, the Outer Hebrides, and the south-west, which is the part
-// of the country most people skip because it is not on the way to anywhere.
+// The first six were the brief. The rest fill in what that left: the west coast,
+// Royal Deeside, the Outer Hebrides, and the south-west, which is the part of
+// the country most people skip because it is not on the way to anywhere.
+//
+// These are HTML markers, so nothing declutters them: two names close together
+// simply overprint, at every zoom. At zoom 6 the closest pair is Perth/Dundee,
+// at about twenty pixels; then Aberdeen/Ballater. Everything else has room.
 const CITIES = [
   { name: 'Glasgow', lat: 55.8642, lng: -4.2518 },
   { name: 'Ayr', lat: 55.4586, lng: -4.6292 },
@@ -79,22 +83,17 @@ const CITIES = [
   { name: 'Portpatrick', lat: 54.8416, lng: -5.1194 },
   { name: 'Stornoway', lat: 58.209, lng: -6.3867 },
   { name: "John o' Groats", lat: 58.6373, lng: -3.0689 },
-  { name: 'Thurso', lat: 58.5946, lng: -3.522 },
-  { name: 'Wick', lat: 58.443, lng: -3.093 },
+  { name: 'Ballater', lat: 57.0487, lng: -3.0389 },
 ];
 
-// Islands, named for themselves rather than for anything on them.
+// Islands, named for themselves rather than for a town on them, so these sit at
+// the middle of the island. Arran and Mull are both close to the mainland town
+// opposite — Ayr and Oban — and at zoom 6 the whole of Arran is only about
+// twenty pixels wide, so they crowd a little there and separate as you zoom in.
 const ISLANDS = [
   { name: 'Skye', lat: 57.27, lng: -6.2 },
-  { name: 'Mull', lat: 56.46, lng: -6.0 },
-  { name: 'Arran', lat: 55.5777, lng: -5.2095 },
-];
-
-// Districts and valleys, which are not places you can drive to the middle of.
-// Lettered differently on purpose, so the map does not pretend Deeside is a
-// town — see `.place-label--area`.
-const AREAS = [
-  { name: 'Deeside', lat: 57.05, lng: -3.04 },
+  { name: 'Mull', lat: 56.45, lng: -6.15 },
+  { name: 'Arran', lat: 55.575, lng: -5.25 },
 ];
 
 const CAMPERVAN_SVG = `
@@ -377,7 +376,6 @@ function drawPlaces() {
 
   CITIES.forEach((city) => add(city, 'city'));
   ISLANDS.forEach((island) => add(island, 'island'));
-  AREAS.forEach((area) => add(area, 'area'));
 }
 
 function showHover(site) {

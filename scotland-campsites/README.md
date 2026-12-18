@@ -154,10 +154,12 @@ their own place names into the image, and being part of the picture there is no
 way to move or hide them. Under our own labels they doubled every city —
 "Glasgow" twice, a few pixels apart, at two different sizes.
 
-So the map's only place names are the lists in `app.js` — `CITIES` for towns,
-`ISLANDS` for the islands, and `AREAS` for districts, which are lettered in
-spaced capitals so Deeside does not read as somewhere you could aim for. To name
-another place, add a line to the right list; there is nothing to switch on.
+So the map's only place names are the lists in `app.js` — `CITIES` for towns and
+`ISLANDS` for the islands, the islands set at the middle of the island rather
+than at a town on it. To name another place, add a line to the right list; there
+is nothing to switch on. They are HTML markers, so nothing declutters them: two
+names close together overprint rather than one giving way, and Perth and Dundee
+are the closest pair on the map.
 `voyager_nolabels` is the label-free style closest to a normal map, and
 `light_nolabels` is the paler, greyer alternative. Neither needs a key.
 Attribution to OpenStreetMap and CARTO is required and is set on the source.

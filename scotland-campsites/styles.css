@@ -69,16 +69,6 @@ html, body {
   color: #4a6b5b;
 }
 
-/* Areas: spaced capitals, the usual map convention for a region, so Deeside
-   does not read as a town you could aim for. */
-.place-label--area {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: #5f7a6c;
-}
-
 /* --------------------------------------------------------------- markers -- */
 
 .van-marker {
