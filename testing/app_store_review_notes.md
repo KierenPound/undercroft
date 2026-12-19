@@ -1,7 +1,7 @@
 # UnderCroft — App Store Review Notes
 
 Working draft of the text that goes in **App Store Connect → App Review Information → Notes**
-for build `1.0.2 (58)`.
+for build `1.0.2 (60)`.
 
 Part 1 is paste-ready. Part 2 lists what only you can supply — submission is not possible
 until those are filled in.

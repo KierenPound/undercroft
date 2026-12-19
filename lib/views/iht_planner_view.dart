@@ -1132,15 +1132,20 @@ Widget _ownerColumns({
       SizedBox(width: _ownerIconSize, child: leading),
       const SizedBox(width: 4),
       Expanded(flex: 5, child: name),
-      const SizedBox(width: 8),
+      const SizedBox(width: 6),
       // The date is the widest value of the three — `dd/mm/yyyy` measures about
       // 75 px on a phone, and the calendar to its right reserves another 25 — so
-      // it keeps the larger share of the row. Seven parts leaves it about 10 px
-      // of room; at six it was a few pixels short and clipped the last digit.
-      // The name takes the next largest, as its value is the one that varies.
+      // it takes the largest share. It is no longer given half the row as it
+      // once was: at six parts of thirteen it was a few pixels short and clipped
+      // its last digit. The gaps either side of it are narrowed to 6 px so that
+      // the part handed to the age below costs it a little less than it would
+      // otherwise. The name takes the next largest, as its value is the one that
+      // varies.
       Expanded(flex: 7, child: dateOfBirth),
-      const SizedBox(width: 8),
-      Expanded(flex: 2, child: age),
+      const SizedBox(width: 6),
+      // The age gets what is left, which was the one column short of room: two
+      // parts fitted "52" and nothing wider, and left the heading scaled down.
+      Expanded(flex: 3, child: age),
       SizedBox(width: _ownerIconSize, child: trailing),
     ],
   );
@@ -1524,7 +1529,7 @@ class _AssetRow extends StatelessWidget {
         Expanded(
           flex: 2,
           child: _PlanField(
-            hint: '£ value',
+            hint: 'value',
             value: asset.value,
             numeric: true,
             styleAsMoney: true,
@@ -1693,7 +1698,7 @@ class _GiftRow extends StatelessWidget {
               Expanded(
                 flex: 2,
                 child: _PlanField(
-                  hint: '£ value',
+                  hint: 'value',
                   value: gift.value,
                   numeric: true,
                   styleAsMoney: true,
