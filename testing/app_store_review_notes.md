@@ -1,7 +1,7 @@
 # UnderCroft — App Store Review Notes
 
 Working draft of the text that goes in **App Store Connect → App Review Information → Notes**
-for build `1.0.2 (60)`.
+for build `1.0.2 (61)`.
 
 Part 1 is paste-ready. Part 2 lists what only you can supply — submission is not possible
 until those are filled in.
@@ -19,7 +19,7 @@ UnderCroft requires an account. New sign-ups must confirm their email address be
 can sign in, so please use the demo account below rather than registering:
 
     Email:    apple_owner@test.com
-    Password: <FILL IN: demo account password>
+    Password: test1234
 
 This account owns a populated estate, so every screen has content to show without you
 entering data.
@@ -93,12 +93,20 @@ A short demo guide is linked in-app under Settings > "Demo guide".
 | Item | Why it blocks review |
 |---|---|
 | Demo account email + password | Carried over from the previous submission: `apple_owner@test.com` (owns the `Apple Test` estate, executor `apple_executor@test.com`). Sign-up requires email confirmation ([auth_view.dart](file:///Users/kierenpound/Developer/UnderCroft/lib/views/auth_view.dart#L168-L173)), so a reviewer cannot create a working account themselves. Guideline 2.1 rejection risk. |
-| A populated estate on that demo account, including an IHT plan | The `Apple Test` estate already has 9 sections and 31 checklist items, but **no IHT plan** — you are adding the IHT modelling data. The IHT Modeller opens on an empty plan by default, so it needs assets, liabilities and gifts saved for the new section to have anything to show — and it must be reachable from the home dashboard. |
+| A populated estate on that demo account, including an IHT plan | Done. The `Apple Test` estate has 9 sections and 31 checklist items, and the IHT plan now holds assets, liabilities and gifts, so the modeller opens on real figures rather than an empty plan. Worth a final glance that the section is reachable from the home dashboard. |
 | Whether `Test Payment Logic` ships enabled | The notes above assume it is **off** by default. If you ship it on, the invite card appears locked to a reviewer with no way past it. |
-| App Privacy answers in App Store Connect | Crash reporting adds Sentry as a data processor, so "Crash Data" / "Diagnostics" must now be declared, and the [privacy policy](https://undercroftvault.com/privacy) should name Sentry. |
 
 **Sign in with Apple is not applicable.** Email/password is the only sign-in
 ([auth_view.dart](file:///Users/kierenpound/Developer/UnderCroft/lib/views/auth_view.dart#L178-L183)); there is no Google, Facebook or Apple sign-in anywhere in `lib/`, so guideline 4.8 is not engaged.
+
+**Closed since the previous draft.** App Privacy now declares **Diagnostics → Crash Data** and
+**Performance Data**, both marked "not linked to you", matching the Sentry reporting described in
+Part 1. The privacy policy names Sentry, and as of this revision it also names the IHT Modeller's
+financial data, photos and media capture, and the YouTube embed.
+
+Note that the last of those is only true once the policy is **deployed** — the source is
+[site/privacy.html](file:///Users/kierenpound/Developer/UnderCroft/site/privacy.html), so a
+reviewer reading `undercroftvault.com/privacy` sees the published copy, not the working tree.
 
 ---
 
