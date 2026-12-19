@@ -57,13 +57,24 @@ gives you. Copying the address bar instead sidesteps it entirely.
 
 ```
 cd worker
-npx wrangler deploy
+npx wrangler deploy --config wrangler.toml
 ```
 
+`--config` is doing real work there, and it is the one trap in this folder.
+Wrangler looks for a config file upward as well as in the working directory, so a
+plain `npx wrangler deploy` from `worker/` finds the site's `wrangler.jsonc` one
+level up and redeploys the **site** — reporting success, leaving the Worker
+untouched.
+
 Put the resulting `https://campsite-shortlink.<you>.workers.dev` into
-`SHORT_LINK_WORKER` in `config.js`. Then set `ALLOWED_ORIGIN` in
-`worker/wrangler.toml` to the site's address and deploy once more, so the
-endpoint can't be called from anywhere else.
+`SHORT_LINK_WORKER` in `config.js`, and set `ALLOWED_ORIGIN` in
+`worker/wrangler.toml` to the site's address so the endpoint can't be called from
+anywhere else. Set the origin before the first deploy if you know it by then.
+
+One caveat before you rely on it: Google rate-limits requests from datacentre IPs,
+so the expansion can answer with a `google.com/sorry/` challenge instead of the
+real link — observed while setting this up. The Add form then reports that it
+can't read the link, and pasting the address bar out of Google Maps still works.
 
 ### 4. Cloudflare
 
@@ -95,13 +106,22 @@ workflows use. It can also be run by hand from the Actions tab.
 
 ### 5. Put Cloudflare Access in front (do this)
 
-This is the step that actually makes the thing private. **Zero Trust →
-Access → Applications → Add an application → Self-hosted**, point it at
-`campsites.undercroftvault.com`, and add a policy allowing your two email
-addresses. Free for up to 50 users.
+This is the step that actually makes the thing private. **Zero Trust → Access
+controls → Applications → Add public hostname**, and give it
+`campsites.undercroftvault.com`. Then add a policy: **Allow**, **Include**,
+**Emails**, and your two addresses. The login method is Cloudflare's own one-time
+PIN, the default for a new Zero Trust organisation, so there is nothing to
+configure — if the PIN email never arrives, look under **Zero Trust →
+Integrations → Identity providers**.
 
-Without it, the URL is the only thing between your campsite list and the
-internet, and the `noindex` tag only asks crawlers politely.
+Two things that are easy to get wrong:
+
+- The project also answers on
+  `scotland-campsites.kieren-m-pound.workers.dev`. Access on the custom domain
+  alone leaves that URL as an open door to the same files, so either turn the
+  Worker URL off under **Domains → Worker URL**, or protect both hostnames.
+- Without Access, the URL is the only thing between your campsite list and the
+  internet, and the `noindex` tag only asks crawlers politely.
 
 ---
 

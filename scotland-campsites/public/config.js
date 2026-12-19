@@ -10,9 +10,7 @@ export const SUPABASE_URL = 'https://mpsygpgaakdtlgjzmbtr.supabase.co';
 export const SUPABASE_ANON_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1wc3lncGdhYWtkdGxnanptYnRyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEyOTY4NDIsImV4cCI6MjEwNjg3Mjg0Mn0.KUYfeNM_3tNW-H3ftSgdfHvJAtbPbI95-M077nNFq-U';
 
-// The deployed short-link Worker, e.g.
-//   https://campsite-shortlink.your-name.workers.dev
-//
-// Leave it empty and the Add form still works for full Google Maps URLs and
-// postcodes; only maps.app.goo.gl links will be rejected. See worker/.
-export const SHORT_LINK_WORKER = '';
+// The deployed short-link Worker. Leave it empty and the Add form still works for
+// full Google Maps URLs and postcodes; only maps.app.goo.gl links are rejected.
+// See worker/.
+export const SHORT_LINK_WORKER = 'https://campsite-shortlink.kieren-m-pound.workers.dev';

@@ -4,10 +4,9 @@ compatibility_date = "2025-01-01"
 
 # Deploy with:  npx wrangler deploy
 #
-# Set ALLOWED_ORIGIN to the site's real address once it has been given one, so
-# the endpoint cannot be called from anywhere else. Comma-separate several,
-# e.g. "https://campsites.undercroftvault.com,https://campsites.example.workers.dev".
-# "*" is the default when this var is absent — fine for a first run, not
-# something to leave in place.
+# ALLOWED_ORIGIN is the site's address, so the endpoint cannot be called from
+# anywhere else. Comma-separate several if you ever serve the page from more than
+# one hostname. "*" would allow any site to call it, which is what this was set to
+# while the site had no address yet.
 [vars]
-ALLOWED_ORIGIN = "*"
+ALLOWED_ORIGIN = "https://campsites.undercroftvault.com"
