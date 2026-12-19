@@ -301,53 +301,67 @@ Settled details:
 
 ---
 
-## Phase 5 — Ship the revised app to the Play Store and the App Store — *parked 2026-12-15*
+## Phase 5 — Ship the revised app to the Play Store and the App Store — *submitted 2026-12-19*
 
-**On hold.** No submission goes in until the app has been used for a while: it is being exercised from the web build
-(`app.undercroftvault.com`, including on a phone browser) and on device from the existing build. Nothing below is
-cancelled — the checklist is the state a resume starts from.
+**Done, and in review.** Both stores went in on 2026-12-19 and are now waiting on Apple and Google. Nothing below is
+outstanding.
 
-State to resume from:
+| Store | Build | State |
+|---|---|---|
+| App Store | `1.0.2 (61)` | Waiting for Review, submitted 12:58 |
+| Play | `1.0.2 (60)` + Data safety | In review, past quick checks |
 
-- The build number has already moved twice: `+55` → `+56` on 2026-12-15, as a marker for the web deploy rather than for
-  a store build, then `+56` → `+57` in `d2b67f8` on 2026-12-16 for the app lock and the IHT Modeller owner-row work. The
-  marketing version moved with it, to `1.0.2`.
-- Build 57 was uploaded to TestFlight; whether it is installed on the phone has not been confirmed. If the phone is
-  still on an earlier build it predates the app-lock change (the lock now only engages once there is a signed-in
-  session) and the owner-row width fixes, so check before putting anything up for review.
-- The web build carries all of the above, since it is the same code, and the public modeller at
-  `iht.undercroftvault.com` is that same view again (Phase 6).
+State to resume from, if one comes back rejected:
 
-Phase 1 adds a whole new page, so this is not a silent update: the new screen has to be described
-for a reviewer, the data-safety / App-Privacy answers re-checked against financial data, and a
-fresh build put through review on both stores.
+- The two build numbers diverged, and that is expected rather than a mistake. Android went up as `1.0.2+60`, read from
+  `pubspec.yaml`; iOS became `+61` because `./newappios.sh` bumps the build number itself on a successful upload, and
+  commits that bump. The stores advance independently — do not resync them.
+- A rejection would be metadata-level, not binary-level: both uploads passed each store's own validation.
+- Play's internal-testing **email list would not save** — "Your changes couldn't be saved" on typed addresses, and the
+  same failure on CSV upload, across two browsers and several retries, which points at the session rather than the
+  input. Internal testing was therefore left with no testers and the release was promoted straight to production
+  instead. `~/Downloads/undercroft_testers.csv` holds the single address for another attempt; sign out of Play Console
+  and back in before retrying.
+- The App Store listing's Support URL now points at `undercroftvault.com/support`, and its Marketing URL at
+  `undercroftvault.com`. The Support URL previously pointed at `crabkingslair.com/support`, which resolves but belongs
+  to a different brand — the listing, the privacy policy and the Play listing now agree.
+- The App Store's Notes and What's New are pasted from `testing/app_store_review_notes.md` §1 and §7.1, and the demo
+  credentials are `apple_owner@test.com` / `test1234`.
 
-- [ ] Bump `version` in `pubspec.yaml` (currently `1.0.2+57`) — the `+N` build number has to increase
-      again for both stores, and the marketing version should move if the modeller is to be called out.
-- [ ] Populate the demo account's estate with an IHT plan, so the new page has content a reviewer can
-      see, and confirm it is reachable (home dashboard → IHT Modeller).
+- [x] Bump `version` in `pubspec.yaml` — done, to `1.0.2+60` for the Android build; `newappios.sh` took iOS to
+      `1.0.2+61` on its own.
+- [x] Populate the demo account's estate with an IHT plan, so the new page has content a reviewer can see — the
+      `Apple Test` estate has 9 sections, 31 checklist items, and a plan holding assets, liabilities and gifts, so the
+      modeller opens on real figures rather than an empty plan.
 - [x] Update `testing/app_store_review_notes.md` with a short IHT Modeller paragraph — done: it is an
       estimate rather than advice, the April 2027 rules and the s.567B apportionment are still
       provisional, and the modeller is free and ungated.
-- [ ] **App Privacy (App Store Connect):** declare **Financial Info → Other Financial Info** if it is
-      not already declared — the plan holds assets, liabilities, gifts and pension values, which is
-      squarely "other financial information". Linked to the user; **not** used for tracking. The
-      paste-ready row is in `testing/app_store_review_notes.md` §6.1.
-- [ ] **Play Console → Data safety:** the same data type, **Financial info → Other financial info** —
+- [x] **App Privacy (App Store Connect):** the declarations match §6.1, including **Financial Info → Other Financial
+      Info** — the plan holds assets, liabilities, gifts and pension values, which is squarely "other financial
+      information". Linked to the user; **not** used for tracking.
+- [x] **Play Console → Data safety:** the same data type, **Financial info → Other financial info** —
       collected, not shared, encrypted in transit, deletable in-app via "Delete my account". The
       paste-ready row is in `testing/app_store_review_notes.md` §6.2.
-- [ ] Confirm the still-outstanding Sentry declaration (Crash Data / Diagnostics) is in **both** forms,
-      and that the [privacy policy](https://undercroftvault.com/privacy) names Sentry. The policy's
-      "your vault data" clause already covers the plan, but naming financial figures reads better.
-- [ ] Android: build the signed App Bundle (`android/RELEASE_SIGNING.md`; key from
-      `android/key.properties`), upload to Play Console, staged rollout.
-- [ ] iOS: archive and upload to App Store Connect, then submit for review.
-- [ ] Content / age rating: **unchanged** — the IHT page adds no new content, interaction or
-      permission.
-- [ ] Check the store listing copy and screenshots still describe what the app does, and add the
-      modeller to the description if there is room.
-- [ ] Confirm no new permissions are declared (`ios/Runner/Info.plist`, `AndroidManifest.xml`) — there
-      should be none.
+- [x] Confirm the still-outstanding Sentry declaration (Crash Data / Diagnostics) is in **both** forms,
+      and that the [privacy policy](https://undercroftvault.com/privacy) names Sentry — it does, and as of this
+      revision the policy also names the IHT figures, photos and media capture, and the YouTube embed. Verified by
+      fetching the live URL, not just by reading
+      [site/privacy.html](file:///Users/kierenpound/Developer/UnderCroft/site/privacy.html): the reviewer reads the
+      published copy, and `site/` only reaches that host on a push to `main`.
+- [x] Android: build the signed App Bundle (`android/RELEASE_SIGNING.md`; key from
+      `android/key.properties`), upload to Play Console, staged rollout — `1.0.2 (60)`, promoted to
+      production at 100%.
+- [x] iOS: archive and upload to App Store Connect, then submit for review — `1.0.2 (61)`.
+- [x] Content / age rating: **unchanged.** App Store Connect raised its new age-ratings banner ("answers aren't
+      required until Jan 15, 2027, unless you are submitting a new version"), but App Information already answered
+      everything it asks, so there was nothing to change and no Save to make.
+- [x] Check the store listing copy and screenshots still describe what the app does — the screenshots carried over
+      from `1.0.1` unchanged. A modeller screenshot was considered and deliberately skipped: adding one to a single
+      display size risks an uneven set, the populated demo estate shows the page live to the reviewer, and it belongs
+      in a full screenshot refresh rather than a single swap. The modeller is called out in What's New instead.
+- [x] Confirm no new permissions are declared (`ios/Runner/Info.plist`, `AndroidManifest.xml`) — the IHT work adds
+      none. The existing photo library, camera and microphone prompts are unchanged, and the app still does not use
+      location.
 
 ---
 
