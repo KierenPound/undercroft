@@ -301,15 +301,17 @@ Settled details:
 
 ---
 
-## Phase 5 — Ship the revised app to the Play Store and the App Store — *submitted 2026-12-19*
+## Phase 5 — Ship the revised app to the Play Store and the App Store — *App Store approved 2026-12-20*
 
-**Done, and in review.** Both stores went in on 2026-12-19 and are now waiting on Apple and Google. Nothing below is
-outstanding.
+**Done.** Both stores went in on 2026-12-19. Apple completed the iOS review the next day and the version is now
+eligible for distribution; allow up to 24 hours for it to appear publicly. Nothing below is outstanding.
 
 | Store | Build | State |
 |---|---|---|
-| App Store | `1.0.2 (61)` | Waiting for Review, submitted 12:58 |
+| App Store | `1.0.2 (61)` | Approved 2026-12-20, submitted 12:58 the day before — [apps.apple.com/app/undercroft/id6830135667](https://apps.apple.com/app/undercroft/id6830135667) |
 | Play | `1.0.2 (60)` + Data safety | In review, past quick checks |
+
+Submission ID `926d03b4-0620-4a89-b5c0-e191cdca42e4`, one item: App Version 1.0.2 for iOS.
 
 State to resume from, if one comes back rejected:
 
