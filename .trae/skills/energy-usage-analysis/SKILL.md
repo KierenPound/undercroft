@@ -86,6 +86,7 @@ Intervals arrive **unsorted**; sort or bucket before assuming order.
 | Discharge efficiency | 90% assumed → delivered = stored × 0.9 |
 | Charge rate | 3.68 kW, off-peak 23:30–05:30 |
 | Force-discharge rate | 3.6 kW → ~10.8 kWh max over a 3 h window |
+| Solar array | 4.5 kWp (10 × 450 W), ~18–22 kWh generated on a good summer day |
 | Import tariff | 32.8498p standard, 7.619p night (23:30–05:30) |
 | Octopus Prime export | 18p 16:00–19:00, 9p otherwise (flat 12p alternative, no exit fees) |
 | Inverter behaviour | house served from battery first, only surplus exported |
