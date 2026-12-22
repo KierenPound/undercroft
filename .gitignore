@@ -72,6 +72,9 @@ r2storage
 tools/hanchu-proxy/config.json
 tools/hanchu-proxy/launchd.log
 
+# Energy sampler project token (local only — never commit)
+tools/energy-sample/config.env
+
 # Google Drive cleanup token (broader scope, local only — never commit)
 photo-scanner/token.cleanup.json
 

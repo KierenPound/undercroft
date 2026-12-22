@@ -13,6 +13,7 @@ Zero runtime dependencies — the Worker uses only web-standard APIs
 functions/            Cloudflare Pages Functions (the API)
   _middleware.js      CORS preflight + headers
   api/usage.js        GET  /api/usage            → all provider data
+  api/sample.js       POST /api/sample           → record one battery snapshot
   api/project.js      GET/PUT /api/project       → own settings & credentials
   api/admin/projects.js      GET/POST  /api/admin/projects
   api/admin/projects/[id].js PUT/DELETE /api/admin/projects/:id

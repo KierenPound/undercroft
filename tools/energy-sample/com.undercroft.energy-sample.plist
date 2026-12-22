@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.undercroft.energy-sample</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>/Users/kierenpound/Developer/UnderCroft/tools/energy-sample/sample.sh</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/kierenpound/Developer/UnderCroft/tools/energy-sample</string>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict>
+      <key>Hour</key>
+      <integer>16</integer>
+      <key>Minute</key>
+      <integer>0</integer>
+    </dict>
+    <dict>
+      <key>Hour</key>
+      <integer>19</integer>
+      <key>Minute</key>
+      <integer>0</integer>
+    </dict>
+    <dict>
+      <key>Hour</key>
+      <integer>23</integer>
+      <key>Minute</key>
+      <integer>25</integer>
+    </dict>
+  </array>
+  <key>StandardOutPath</key>
+  <string>/Users/kierenpound/Developer/UnderCroft/tools/energy-sample/launchd.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/kierenpound/Developer/UnderCroft/tools/energy-sample/launchd.log</string>
+</dict>
+</plist>

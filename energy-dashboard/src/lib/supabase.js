@@ -98,6 +98,19 @@ export class Db {
     return rows?.[0] ?? null;
   }
 
+  /**
+   * Append one battery snapshot to `energy_samples`.
+   * @param {object} row
+   * @returns {Promise<any|null>}
+   */
+  async insertSample(row) {
+    const rows = await this.request('POST', '/energy_samples', {
+      body: row,
+      prefer: 'return=representation'
+    });
+    return rows?.[0] ?? null;
+  }
+
   /** @param {string} id */
   async touchProject(id) {
     await this.request('PATCH', `/energy_projects?id=eq.${encodeURIComponent(id)}`, {
