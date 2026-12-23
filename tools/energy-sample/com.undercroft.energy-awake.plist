@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.undercroft.energy-awake</string>
+  <!-- Hold the Mac fully awake from 19:00 until just after the 23:25 sample.
+       Without this the Mac drops into maintenance sleep in the evening and
+       launchd fires the overdue 23:25 job on the next dark wake (it landed at
+       23:32 on 2026-12-22). -i blocks idle sleep, -s blocks system sleep (AC
+       only); -t 16200 = 4h30m, so it self-releases at 23:30. -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/caffeinate</string>
+    <string>-i</string>
+    <string>-s</string>
+    <string>-t</string>
+    <string>16200</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict>
+      <key>Hour</key>
+      <integer>19</integer>
+      <key>Minute</key>
+      <integer>0</integer>
+    </dict>
+  </array>
+  <key>StandardOutPath</key>
+  <string>/Users/kierenpound/Developer/UnderCroft/tools/energy-sample/launchd.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/kierenpound/Developer/UnderCroft/tools/energy-sample/launchd.log</string>
+</dict>
+</plist>
