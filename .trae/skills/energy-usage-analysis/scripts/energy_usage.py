@@ -13,7 +13,9 @@ Two modes:
     Reports per-day gas totals (complete days only) and, with --weather,
     adjusts each period for outdoor temperature using heating degree days,
     because gas is dominated by heating and the weather swings more than any
-    control change does.
+    control change does. Add --window to total only the half-hours inside a
+    local wall-clock window, which is how a schedule or setpoint change shows
+    up (a few kWh is invisible inside a whole day but obvious in one window).
 
 Stdlib only. Run with --help for usage.
 """
@@ -88,14 +90,14 @@ def pull(base, token, start, end):
 
 
 def pull_gas(base, token, start, end):
-    """Pull half-hourly gas and total it per local day.
+    """Pull half-hourly gas, keyed by (local date, minutes).
 
     Gas is nested under `data.energy.gas` (the Octopus adapter returns
     `{electricity, gas}` for the `energy` kind) and, like electricity, comes
-    back as true ISO instants. Returns {date: (slots, kwh)} so the caller can
-    reject partial days.
+    back as true ISO instants. Returning the raw slots rather than day totals
+    lets the caller tally a whole day or a single window.
     """
-    days = {}
+    gas_slots = {}
     cursor = start
     while cursor < end:
         stop = min(cursor + timedelta(days=CHUNK_DAYS), end)
@@ -106,11 +108,10 @@ def pull_gas(base, token, start, end):
         for row in gas.get("intervals") or []:
             if not row.get("start"):
                 continue
-            key = instant(row["start"]).date()
-            slots, kwh = days.get(key, (0, 0.0))
-            days[key] = (slots + 1, kwh + float(row.get("kwh") or 0))
+            key = slot(instant(row["start"]))
+            gas_slots[key] = gas_slots.get(key, 0.0) + float(row.get("kwh") or 0)
         cursor = stop
-    return days
+    return gas_slots
 
 
 def instant(raw):
@@ -218,7 +219,8 @@ def parse_day(text):
 
 
 def run_electricity(args):
-    start_clock, end_clock = args.window.split("-")
+    window_text = args.window or "19:00-23:30"
+    start_clock, end_clock = window_text.split("-")
     start_min, end_min = parse_clock(start_clock), parse_clock(end_clock)
 
     first, last = parse_day(args.frm), parse_day(args.to)
@@ -271,7 +273,7 @@ def run_electricity(args):
 
     if args.json:
         print(json.dumps({
-            "window": args.window,
+            "window": window_text,
             "days": len(nights),
             "ev_kwh_in_window": sum(car_by_night.values()),
             "ev_nights": {d.isoformat(): round(v, 3) for d, v in sorted(car_by_night.items())},
@@ -281,7 +283,7 @@ def run_electricity(args):
         }, indent=2))
         return
 
-    print(f"window {args.window} local, nights {first} → {last - timedelta(days=1)}")
+    print(f"window {window_text} local, nights {first} → {last - timedelta(days=1)}")
     print(f"Zappi kWh netted off inside the window {sum(car_by_night.values()):.2f} "
           f"across {len(car_by_night)} night(s); {clamped} slot(s) clamped at zero")
     for day, kwh in sorted(car_by_night.items()):
@@ -323,14 +325,28 @@ def run_gas(args):
     start = datetime.combine(first, datetime.min.time(), tzinfo=TZ)
     end = datetime.combine(last, datetime.min.time(), tzinfo=TZ)
 
-    days = pull_gas(args.base, args.token, start, end)
+    window = None
+    if args.window:
+        window = tuple(parse_clock(part) for part in args.window.split("-"))
+
+    raw = pull_gas(args.base, args.token, start, end)
+    # Tally every complete calendar day; in window mode keep only the slots
+    # inside the window. A schedule or setpoint change is a few kWh, invisible
+    # inside a whole day but obvious when one window is isolated.
+    counts, totals = {}, {}
+    for (day, minutes), kwh in raw.items():
+        counts[day] = counts.get(day, 0) + 1
+        if window and not in_window(minutes, *window):
+            continue
+        totals[day] = totals.get(day, 0.0) + kwh
+
     # Keep complete calendar days inside the range; drop the partial ones at the
     # edges (gas has no single "night" and the range rarely lines up with whole days).
-    full = {d: kwh for d, (slots, kwh) in days.items()
-            if slots >= GAS_MIN_SLOTS and first <= d < last}
+    full = {d: totals.get(d, 0.0) for d, n in counts.items()
+            if n >= GAS_MIN_SLOTS and first <= d < last}
     if not full:
         raise SystemExit("no complete gas days in the requested range")
-    dropped = sorted(d for d in days if d not in full)
+    dropped = sorted(d for d in counts if d not in full)
 
     weather, label = None, None
     if args.weather:
@@ -358,7 +374,8 @@ def run_gas(args):
         }, indent=2))
         return
 
-    print(f"gas, complete days {min(full)} → {max(full)}  (split {split})")
+    scope = f"{args.window} window" if window else "complete days"
+    print(f"gas, {scope} {min(full)} → {max(full)}  (split {split})")
     if dropped:
         print(f"dropped {len(dropped)} partial day(s): "
               + ", ".join(d.isoformat() for d in dropped))
@@ -415,7 +432,9 @@ def main():
                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--from", dest="frm", required=True, help="first day, YYYY-MM-DD")
     parser.add_argument("--to", dest="to", required=True, help="exclusive last day, YYYY-MM-DD")
-    parser.add_argument("--window", default="19:00-23:30", help="local wall-clock window")
+    parser.add_argument("--window", default=None,
+                        help="local wall-clock window; electricity defaults to "
+                             "19:00-23:30, gas to the whole day")
     parser.add_argument("--install", default=None,
                         help="split date; defaults to the battery install (electricity) "
                              "or the Hive install %s (gas)" % DEFAULT_GAS_SPLIT)

@@ -104,6 +104,7 @@ Intervals arrive **unsorted**; sort or bucket before assuming order.
 | Inverter behaviour | house served from battery first, only surplus exported |
 | Gas source | Octopus half-hourly smart meter, m³ converted to kWh by the adapter |
 | Hive thermostat fitted | 2026-12-11 |
+| Heating schedule (Hive) | 09:30–22:00 to 2026-12-22; 09:30–21:00 from 2026-12-23 (an earlier off-time under test) |
 | Household postcode | PH2 0RT (Perth and Kinross) — the script's `--weather` default |
 | Gas tariff | G-1R-VAR-22-11-01-P, ~7.87–8.29p/kWh (the API returns two overlapping entries) |
 | HDD base | 15.5 °C (UK standard) |
@@ -149,6 +150,10 @@ ENERGY_PROJECT_TOKEN=… python3 .trae/skills/energy-usage-analysis/scripts/ener
   (weather-independent baseload), not the raw `kWh/day`. If the two slopes
   match, the weather explains the whole difference and the control change has
   done nothing — which is the honest answer, not a null result.
+- To test a schedule or setpoint change, compare the affected local **window**
+  (e.g. 21:00–22:00) per day rather than the whole day: a 2–3 kWh change is
+  invisible inside a ~58 kWh day but obvious in the window. Check the following
+  morning's ramp too, since ending earlier lets the house cool longer.
 
 ## Economics
 
