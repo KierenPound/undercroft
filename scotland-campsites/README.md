@@ -114,6 +114,18 @@ PIN, the default for a new Zero Trust organisation, so there is nothing to
 configure — if the PIN email never arrives, look under **Zero Trust →
 Integrations → Identity providers**.
 
+The PIN is asked for once per *session*, and a session lasts as long as the
+application's **Session duration** — 24 hours by default, up to a month. Left at
+the default, the two of you are emailed a new code daily, which reads as the site
+having forgotten you. Set it to **1 month** on the application itself —
+**Access → Applications → campsites.undercroftvault.com → Session duration** —
+and it is one code a month each. Do it per application rather than on the global
+**Settings → Authentication** setting, which is "Same as application session
+timeout" and so follows the application anyway; changing it globally would drag
+every Access app (the Immich tunnel among them) to a month with it. The change
+applies to the next login, so the current session keeps however long it already
+had.
+
 Two things that are easy to get wrong:
 
 - The project also answers on
