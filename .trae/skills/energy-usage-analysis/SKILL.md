@@ -1,6 +1,6 @@
 ---
 name: energy-usage-analysis
-description: Size battery reserve and analyse half-hourly Octopus, Zappi and Hanchu usage on the UnderCroft energy dashboard. Use for evening kWh, reserve SoC or export economics questions. Do not use for dashboard code changes.
+description: Size battery reserve and analyse half-hourly Octopus, Zappi, Hanchu and gas usage on the UnderCroft energy dashboard. Use for evening kWh, reserve SoC, gas-versus-weather or export economics questions. Do not use for dashboard code changes.
 ---
 
 # Energy Usage Analysis
@@ -37,6 +37,7 @@ pulling by hand, do not exceed 31 days per request.
 | Path | Contents |
 |---|---|
 | `data.energy.intervals` | half-hourly grid import `{start, end, kwh}`, true ISO instants with an offset |
+| `data.energy.gas.intervals` | half-hourly gas `{start, end, kwh}` (always kWh; `gas.unit` names the source unit, usually `m3`) — nested under `energy`, not a top-level kind |
 | `data.ev.intervals` | per-minute Zappi rows `{start, kwh}` |
 | `data.battery` | a **live snapshot only** — no history |
 | `data.energy.homeMini` | today only |
@@ -78,6 +79,17 @@ Intervals arrive **unsorted**; sort or bucket before assuming order.
    battery is often only half full by 16:00, so there is little above the
    reserve to sell regardless of where the reserve sits.
 
+7. **Gas is weather-driven — never compare two gas periods raw.** Gas heats the
+   house, so outdoor temperature dominates it and any control change (a Hive
+   thermostat fitted 2026-12-11, say) is swamped by the weather: early Dec 2026
+   was mild, mid-Dec turned cold. Normalise with heating degree days before
+   concluding anything (`--weather`); a raw rise is normal seasonal drift, not
+   evidence of a regression. Gas is also *estimated* as `m3 × 1.02264 × 39.4 / 3.6`
+   by the adapter, so trust the shape of a comparison over any single value.
+
+8. **Gas data lags 2–3 days.** The last day or two of a pull is usually missing,
+   so "to date" is really "to a few days ago" — check `max(full)` and say so.
+
 ## Reference facts
 
 | Item | Value |
@@ -90,6 +102,11 @@ Intervals arrive **unsorted**; sort or bucket before assuming order.
 | Import tariff | 32.8498p standard, 7.619p night (23:30–05:30) |
 | Octopus Prime export | 18p 16:00–19:00, 9p otherwise (flat 12p alternative, no exit fees) |
 | Inverter behaviour | house served from battery first, only surplus exported |
+| Gas source | Octopus half-hourly smart meter, m³ converted to kWh by the adapter |
+| Hive thermostat fitted | 2026-12-11 |
+| Household postcode | PH2 0RT (Perth and Kinross) — the script's `--weather` default |
+| Gas tariff | G-1R-VAR-22-11-01-P, ~7.87–8.29p/kWh (the API returns two overlapping entries) |
+| HDD base | 15.5 °C (UK standard) |
 
 Reserve maths: `delivered = capacity × soc/100 × 0.9`. A 30% reserve is 5.64 kWh
 stored, 5.08 kWh delivered.
@@ -113,6 +130,25 @@ Then:
 - Express the answer the user asked for — a reserve percentage, a window's kWh,
   or a pence-per-night trade-off — not just raw stats.
 - State assumptions (capacity, efficiency, which window) before the conclusion.
+
+### Gas mode
+
+```bash
+ENERGY_PROJECT_TOKEN=… python3 .trae/skills/energy-usage-analysis/scripts/energy_usage.py \
+  --gas --from 2026-12-01 --to 2026-12-24 --weather
+```
+
+- `--gas` totals gas per complete local day (partial edge days are dropped and
+  named) and splits the periods at `--install`, which defaults to the Hive
+  install `2026-12-11`.
+- `--weather` geocodes the household postcode (`--postcode`, defaulting to the
+  one in the reference table; `--lat`/`--lon` override) through postcodes.io and
+  pulls daily mean temperature from Open-Meteo, then adds an HDD column (base
+  15.5 °C) and a least-squares fit of gas against HDD for each period.
+- Read the **slope** (kWh per HDD — the weather response) and the **intercept**
+  (weather-independent baseload), not the raw `kWh/day`. If the two slopes
+  match, the weather explains the whole difference and the control change has
+  done nothing — which is the honest answer, not a null result.
 
 ## Economics
 
@@ -151,4 +187,6 @@ Recommendation in force: reserve 30% year-round, force-discharge on in the
 
 - Treat pre-install import as post-install household consumption.
 - Quote a post-install figure as demand — it is a floor set by the reserve.
+- Attribute a gas change to a thermostat or boiler change without first
+  normalising for weather.
 - Commit the project token into the repository.

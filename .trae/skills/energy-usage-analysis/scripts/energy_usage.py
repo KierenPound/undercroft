@@ -1,9 +1,19 @@
 #!/usr/bin/env python3
-"""Half-hourly energy window report for the UnderCroft energy dashboard.
+"""Energy report for the UnderCroft energy dashboard.
 
-Pulls /api/usage in 31-day chunks, maps every interval onto Europe/London
-local wall-clock time, subtracts recorded Zappi energy to leave house demand,
-and reports per-night totals for a window such as 19:00-23:30 with percentiles.
+Two modes:
+
+  electricity (default)
+    Pulls /api/usage electricity intervals in 31-day chunks, maps them onto
+    Europe/London wall-clock time, subtracts recorded Zappi energy to leave
+    house demand, and reports per-night totals for a window such as
+    19:00-23:30 with percentiles.
+
+  gas (--gas)
+    Reports per-day gas totals (complete days only) and, with --weather,
+    adjusts each period for outdoor temperature using heating degree days,
+    because gas is dominated by heating and the weather swings more than any
+    control change does.
 
 Stdlib only. Run with --help for usage.
 """
@@ -26,7 +36,11 @@ TZ = ZoneInfo("Europe/London")
 CHUNK_DAYS = 31      # 60-day pulls exceed the Cloudflare Workers subrequest limit
 SLOT_MIN = 30
 EV_NOISE = 0.01     # kWh below which a Zappi reading is treated as no charging
-DEFAULT_INSTALL = "2026-11-27"
+DEFAULT_INSTALL = "2026-11-27"      # battery install (electricity split)
+DEFAULT_GAS_SPLIT = "2026-12-11"    # Hive thermostat install (gas split)
+GAS_MIN_SLOTS = 40  # a day with fewer half-hours than this is treated as partial
+HDD_BASE = 15.5     # UK heating-degree-day base temperature, degrees C
+DEFAULT_POSTCODE = "PH2 0RT"        # household location, used by --weather
 
 
 # Cloudflare fronts the dashboard and answers 1010 to known bot user agents,
@@ -34,23 +48,25 @@ DEFAULT_INSTALL = "2026-11-27"
 HEADERS = {"Accept": "application/json", "User-Agent": "curl/8.7.1"}
 
 
+def get_json(url, headers=None, timeout=90):
+    """GET a JSON document from any endpoint."""
+    req = urllib.request.Request(url, headers={**HEADERS, **(headers or {})})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as res:
+            return json.load(res)
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", "replace")[:200]
+        hint = " (Cloudflare blocked the user agent)" if "1010" in body else ""
+        raise SystemExit(f"HTTP {exc.code} from {url} — {body}{hint}") from None
+
+
 def fetch(base, token, frm, to, timeout=180):
     """GET one chunk of /api/usage. Returns the parsed payload."""
     # The ISO offsets carry a literal '+', which urlencode must escape — left
     # alone it arrives as a space and the server returns an empty interval set.
     query = urllib.parse.urlencode({"from": frm, "to": to})
-    url = f"{base}/api/usage?{query}"
-    req = urllib.request.Request(url, headers={**HEADERS, "X-Project-Token": token})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as res:
-            payload = json.load(res)
-    except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", "replace")[:200]
-        hint = " (Cloudflare blocked the user agent)" if "1010" in body else ""
-        raise SystemExit(f"HTTP {exc.code} from {url} — {body}{hint}") from None
-    for kind, message in (payload.get("errors") or {}).items():
-        print(f"warning: provider {kind} failed — {message}", file=sys.stderr)
-    return payload
+    return get_json(f"{base}/api/usage?{query}",
+                    {"X-Project-Token": token}, timeout)
 
 
 def pull(base, token, start, end):
@@ -69,6 +85,32 @@ def pull(base, token, start, end):
                     sink[start_key] = float(row.get("kwh") or 0)
         cursor = stop
     return energy, ev
+
+
+def pull_gas(base, token, start, end):
+    """Pull half-hourly gas and total it per local day.
+
+    Gas is nested under `data.energy.gas` (the Octopus adapter returns
+    `{electricity, gas}` for the `energy` kind) and, like electricity, comes
+    back as true ISO instants. Returns {date: (slots, kwh)} so the caller can
+    reject partial days.
+    """
+    days = {}
+    cursor = start
+    while cursor < end:
+        stop = min(cursor + timedelta(days=CHUNK_DAYS), end)
+        payload = fetch(base, token, cursor.isoformat(), stop.isoformat())
+        gas = ((payload.get("data") or {}).get("energy") or {}).get("gas") or {}
+        if gas.get("error"):
+            raise SystemExit(f"gas provider error: {gas['error']}")
+        for row in gas.get("intervals") or []:
+            if not row.get("start"):
+                continue
+            key = instant(row["start"]).date()
+            slots, kwh = days.get(key, (0, 0.0))
+            days[key] = (slots + 1, kwh + float(row.get("kwh") or 0))
+        cursor = stop
+    return days
 
 
 def instant(raw):
@@ -115,6 +157,57 @@ def summarise(values):
     }
 
 
+def linear_fit(xs, ys):
+    """Least-squares fit y = a + b*x. Returns (intercept, slope) or None."""
+    n = len(xs)
+    if n < 2:
+        return None
+    mx, my = sum(xs) / n, sum(ys) / n
+    sxx = sum((x - mx) ** 2 for x in xs)
+    if sxx == 0:                     # no weather variation to fit against
+        return None
+    slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx
+    return my - slope * mx, slope
+
+
+def hdd(temp, base=HDD_BASE):
+    """Heating degree days: how far below the base temperature a day sat."""
+    return max(0.0, base - temp) if temp is not None else None
+
+
+def geocode(postcode):
+    """Resolve a UK postcode to (lat, lon, label) via the free postcodes.io."""
+    url = "https://api.postcodes.io/postcodes/" + urllib.parse.quote(postcode.replace(" ", ""))
+    result = (get_json(url) or {}).get("result")
+    if not result:
+        raise SystemExit(f"could not geocode postcode '{postcode}'")
+    label = f'{result["postcode"]} ({result.get("admin_district") or "?"})'
+    return result["latitude"], result["longitude"], label
+
+
+def fetch_weather(lat, lon, start, end):
+    """Daily mean temperature in Europe/London, {date: celsius}.
+
+    Newer dates live on the forecast endpoint (`past_days`), older ones on the
+    archive endpoint, which lags roughly a week behind.
+    """
+    lookback = (date.today() - start).days + 2
+    params = {"latitude": lat, "longitude": lon,
+              "daily": "temperature_2m_mean", "timezone": "Europe/London"}
+    if lookback <= 92:
+        url = "https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(
+            {**params, "past_days": lookback, "forecast_days": 1})
+    else:
+        url = "https://archive-api.open-meteo.com/v1/archive?" + urllib.parse.urlencode(
+            {**params, "start_date": start.isoformat(), "end_date": end.isoformat()})
+    daily = (get_json(url) or {}).get("daily") or {}
+    out = {}
+    for day, temp in zip(daily.get("time") or [], daily.get("temperature_2m_mean") or []):
+        if temp is not None:
+            out[datetime.strptime(day, "%Y-%m-%d").date()] = float(temp)
+    return out
+
+
 def parse_clock(text):
     hour, minute = (int(part) for part in text.split(":"))
     return hour * 60 + minute
@@ -124,24 +217,7 @@ def parse_day(text):
     return datetime.strptime(text, "%Y-%m-%d").date()
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__,
-                                    formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--from", dest="frm", required=True, help="first night, YYYY-MM-DD")
-    parser.add_argument("--to", dest="to", required=True, help="exclusive last night, YYYY-MM-DD")
-    parser.add_argument("--window", default="19:00-23:30", help="local wall-clock window")
-    parser.add_argument("--install", default=DEFAULT_INSTALL,
-                        help="battery install date, splits pre/post groups")
-    parser.add_argument("--token", default=os.environ.get("ENERGY_PROJECT_TOKEN", ""),
-                        help="project token (or set ENERGY_PROJECT_TOKEN)")
-    parser.add_argument("--base", default=os.environ.get("ENERGY_BASE", DEFAULT_BASE))
-    parser.add_argument("--by-night", action="store_true", help="print every night's total")
-    parser.add_argument("--json", action="store_true", help="emit JSON instead of a table")
-    args = parser.parse_args()
-
-    if not args.token:
-        raise SystemExit("no project token — pass --token or set ENERGY_PROJECT_TOKEN")
-
+def run_electricity(args):
     start_clock, end_clock = args.window.split("-")
     start_min, end_min = parse_clock(start_clock), parse_clock(end_clock)
 
@@ -183,7 +259,7 @@ def main():
     if not nights:
         raise SystemExit("no intervals fell inside the requested window")
 
-    install = parse_day(args.install)
+    install = parse_day(args.install or DEFAULT_INSTALL)
     groups = {
         "all": list(nights.values()),
         "pre-install": [v for d, v in nights.items() if d < install],
@@ -225,6 +301,144 @@ def main():
         print()
         for day, kwh in sorted(nights.items()):
             print(f"{day}  {kwh:>6.2f}")
+
+
+def gas_summary(rows, weather):
+    """Per-period gas stats. `rows` is [(date, kwh)]; weather may be None."""
+    values = [kwh for _, kwh in rows]
+    out = {"n": len(values), "mean": sum(values) / len(values)}
+    if weather:
+        pairs = [(hdd(weather[d]), kwh) for d, kwh in rows if weather.get(d) is not None]
+        if pairs:
+            out["mean_hdd"] = sum(h for h, _ in pairs) / len(pairs)
+            out["kwh_per_hdd"] = out["mean"] / out["mean_hdd"] if out["mean_hdd"] else None
+            fit = linear_fit([h for h, _ in pairs], [k for _, k in pairs])
+            if fit:
+                out["intercept"], out["slope"] = fit
+    return out
+
+
+def run_gas(args):
+    first, last = parse_day(args.frm), parse_day(args.to)
+    start = datetime.combine(first, datetime.min.time(), tzinfo=TZ)
+    end = datetime.combine(last, datetime.min.time(), tzinfo=TZ)
+
+    days = pull_gas(args.base, args.token, start, end)
+    # Keep complete calendar days inside the range; drop the partial ones at the
+    # edges (gas has no single "night" and the range rarely lines up with whole days).
+    full = {d: kwh for d, (slots, kwh) in days.items()
+            if slots >= GAS_MIN_SLOTS and first <= d < last}
+    if not full:
+        raise SystemExit("no complete gas days in the requested range")
+    dropped = sorted(d for d in days if d not in full)
+
+    weather, label = None, None
+    if args.weather:
+        if args.lat is not None and args.lon is not None:
+            lat, lon, label = args.lat, args.lon, f"{args.lat},{args.lon}"
+        else:
+            lat, lon, label = geocode(args.postcode or DEFAULT_POSTCODE)
+        weather = fetch_weather(lat, lon, min(full), max(full))
+
+    split = parse_day(args.install or DEFAULT_GAS_SPLIT)
+    groups = {
+        "before": [(d, full[d]) for d in sorted(full) if d < split],
+        "after": [(d, full[d]) for d in sorted(full) if d >= split],
+    }
+
+    if args.json:
+        print(json.dumps({
+            "gas_days": len(full),
+            "split": split.isoformat(),
+            "weather": label,
+            "hdd_base": HDD_BASE,
+            "groups": {name: gas_summary(rows, weather) for name, rows in groups.items()},
+            "by_day": {d.isoformat(): round(full[d], 3) for d in sorted(full)},
+            "dropped_days": [d.isoformat() for d in dropped],
+        }, indent=2))
+        return
+
+    print(f"gas, complete days {min(full)} → {max(full)}  (split {split})")
+    if dropped:
+        print(f"dropped {len(dropped)} partial day(s): "
+              + ", ".join(d.isoformat() for d in dropped))
+    if weather:
+        print(f"weather: {label}  HDD base {HDD_BASE}C")
+    print()
+
+    if weather:
+        print(f"{'date':<12}{'kWh':>7}{'tempC':>7}{'HDD':>7}")
+        for d in sorted(full):
+            temp = weather.get(d)
+            print(f"{d.isoformat():<12}{full[d]:>7.2f}"
+                  f"{(f'{temp:.1f}' if temp is not None else 'n/a'):>7}"
+                  f"{(f'{hdd(temp):.1f}' if temp is not None else 'n/a'):>7}")
+    else:
+        print(f"{'date':<12}{'kWh':>7}")
+        for d in sorted(full):
+            print(f"{d.isoformat():<12}{full[d]:>7.2f}")
+    print()
+
+    if weather:
+        header = (f"{'group':<8}{'n':>4}{'kWh/day':>9}{'HDD/day':>9}"
+                  f"{'kWh/HDD':>9}{'slope':>8}{'base':>8}")
+    else:
+        header = f"{'group':<8}{'n':>4}{'kWh/day':>9}{'min':>8}{'max':>8}"
+    print(header)
+    print("-" * len(header))
+    for name, rows in groups.items():
+        if not rows:
+            continue
+        stats = gas_summary(rows, weather)
+        if weather:
+            per_hdd = stats.get("kwh_per_hdd")
+            slope = stats.get("slope")
+            intercept = stats.get("intercept")
+            print(f"{name:<8}{stats['n']:>4}{stats['mean']:>9.2f}"
+                  f"{stats.get('mean_hdd', 0):>9.2f}"
+                  f"{(f'{per_hdd:.2f}' if per_hdd else 'n/a'):>9}"
+                  f"{(f'{slope:.2f}' if slope is not None else 'n/a'):>8}"
+                  f"{(f'{intercept:.2f}' if intercept is not None else 'n/a'):>8}")
+        else:
+            kwhs = [k for _, k in rows]
+            print(f"{name:<8}{stats['n']:>4}{stats['mean']:>9.2f}"
+                  f"{min(kwhs):>8.2f}{max(kwhs):>8.2f}")
+
+    if args.by_night:
+        print()
+        for d in sorted(full):
+            print(f"{d}  {full[d]:>6.2f}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__,
+                                    formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--from", dest="frm", required=True, help="first day, YYYY-MM-DD")
+    parser.add_argument("--to", dest="to", required=True, help="exclusive last day, YYYY-MM-DD")
+    parser.add_argument("--window", default="19:00-23:30", help="local wall-clock window")
+    parser.add_argument("--install", default=None,
+                        help="split date; defaults to the battery install (electricity) "
+                             "or the Hive install %s (gas)" % DEFAULT_GAS_SPLIT)
+    parser.add_argument("--token", default=os.environ.get("ENERGY_PROJECT_TOKEN", ""),
+                        help="project token (or set ENERGY_PROJECT_TOKEN)")
+    parser.add_argument("--base", default=os.environ.get("ENERGY_BASE", DEFAULT_BASE))
+    parser.add_argument("--gas", action="store_true",
+                        help="report gas per day instead of electricity in a window")
+    parser.add_argument("--weather", action="store_true",
+                        help="gas only: adjust for temperature via heating degree days")
+    parser.add_argument("--postcode",
+                        help="gas + --weather: UK postcode for the weather "
+                             "(default %s)" % DEFAULT_POSTCODE)
+    parser.add_argument("--lat", type=float, help="gas + --weather: latitude override")
+    parser.add_argument("--lon", type=float, help="gas + --weather: longitude override")
+    parser.add_argument("--by-night", action="store_true", help="print every day's total")
+    parser.add_argument("--json", action="store_true", help="emit JSON instead of a table")
+    args = parser.parse_args()
+
+    if not args.token:
+        raise SystemExit("no project token — pass --token or set ENERGY_PROJECT_TOKEN")
+
+    (run_gas if args.gas else run_electricity)(args)
 
 
 if __name__ == "__main__":
