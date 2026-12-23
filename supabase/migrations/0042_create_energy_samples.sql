@@ -35,5 +35,10 @@ alter table public.energy_samples enable row level security;
 -- Intentionally no policies: only the service role may touch this table.
 revoke all on public.energy_samples from anon, authenticated;
 
+-- The Worker writes with service_role, which needs an explicit grant plus the
+-- identity sequence (required after the Oct 30 default-privilege change).
+grant all on public.energy_samples to service_role;
+grant usage, select on all sequences in schema public to service_role;
+
 comment on table public.energy_samples is
   'Periodic battery snapshots for the evening-reserve analysis; written by the energy-dashboard Worker.';
