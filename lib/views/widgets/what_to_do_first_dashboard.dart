@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/attachment.dart';
 import '../../repositories/sections_repository.dart';
+import '../../services/contact_picker_service.dart';
 import '../../services/estate_service.dart';
 import '../../services/media_pipeline.dart';
 import '../../theme/app_palette.dart';
@@ -236,6 +237,18 @@ class _WhatToDoFirstDashboardState extends ConsumerState<WhatToDoFirstDashboard>
     }
   }
 
+  /// Opens the OS contact picker and fills in the vet's name and phone.
+  /// Cancelling, or a picker error, leaves the fields untouched; fields the
+  /// contact did not provide keep any text already typed. The change is
+  /// auto-saved through the same debounced path as manual edits.
+  Future<void> _importVetFromContacts() async {
+    final picked = await const ContactPickerService().pick(context);
+    if (!mounted || picked == null) return;
+    if (picked.name != null) _vetNameController.text = picked.name!;
+    if (picked.phone != null) _vetPhoneController.text = picked.phone!;
+    _schedulePetSave();
+  }
+
   String get _effectivePhone => _phoneController.text.trim();
 
   String get _effectiveEmail => _emailController.text.trim();
@@ -324,6 +337,18 @@ class _WhatToDoFirstDashboardState extends ConsumerState<WhatToDoFirstDashboard>
         );
       }
     }
+  }
+
+  /// Opens the OS contact picker and fills in the registrar's phone and email.
+  /// Cancelling, or a picker error, leaves the fields untouched; fields the
+  /// contact did not provide keep any text already typed. The change is
+  /// auto-saved through the same debounced path as manual edits.
+  Future<void> _importRegistrarFromContacts() async {
+    final picked = await const ContactPickerService().pick(context);
+    if (!mounted || picked == null) return;
+    if (picked.phone != null) _phoneController.text = picked.phone!;
+    if (picked.email != null) _emailController.text = picked.email!;
+    _scheduleRegistrarSave();
   }
 
   void _scheduleCredentialsSave() {
@@ -1054,6 +1079,10 @@ class _WhatToDoFirstDashboardState extends ConsumerState<WhatToDoFirstDashboard>
                   ],
                 ),
                 const SizedBox(height: 12),
+                ContactImportButton(
+                  tint: Colors.teal,
+                  onPressed: _importVetFromContacts,
+                ),
                 _petEditableField(
                   controller: _vetNameController,
                   focusNode: _vetNameFocusNode,
@@ -1355,6 +1384,10 @@ class _WhatToDoFirstDashboardState extends ConsumerState<WhatToDoFirstDashboard>
     if (widget.isOwner) {
       return Column(
         children: [
+          ContactImportButton(
+            tint: Colors.blue,
+            onPressed: _importRegistrarFromContacts,
+          ),
           _buildEditableContactField(
             controller: _phoneController,
             icon: Icons.phone,

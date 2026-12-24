@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/contact.dart';
 import '../../repositories/contacts_repository.dart';
+import '../../services/contact_picker_service.dart';
 import '../../theme/app_palette.dart';
 
 /// Contacts: the individual people to notify (family, friends, GP, solicitor),
@@ -279,6 +280,20 @@ class _ContactTileState extends ConsumerState<_ContactTile> {
     _emailController.text = widget.contact.email;
   }
 
+  /// Opens the OS contact picker and fills in whatever fields the chosen
+  /// contact had. Cancelling, or a picker error, leaves the form untouched;
+  /// fields the contact did not provide keep any text already typed.
+  Future<void> _importFromContacts() async {
+    final picked = await const ContactPickerService().pick(context);
+    if (!mounted || picked == null) return;
+    setState(() {
+      if (picked.name != null) _nameController.text = picked.name!;
+      if (picked.phone != null) _phoneController.text = picked.phone!;
+      if (picked.email != null) _emailController.text = picked.email!;
+      _hasUnsavedEdits = true;
+    });
+  }
+
   Future<void> _save() async {
     final name = _nameController.text.trim();
     if (name.isEmpty) {
@@ -399,6 +414,8 @@ class _ContactTileState extends ConsumerState<_ContactTile> {
       },
       childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       children: [
+        if (widget.isOwner)
+          ContactImportButton(tint: tint, onPressed: _importFromContacts),
         _fieldRow(
           icon: Icons.person_outline,
           hint: 'Name',

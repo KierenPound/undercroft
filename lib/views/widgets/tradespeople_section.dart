@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/tradesperson.dart';
 import '../../repositories/tradespeople_repository.dart';
+import '../../services/contact_picker_service.dart';
 import '../../theme/app_palette.dart';
 
 /// Tradespeople: the trades the estate relies on — gas, electric, drains and
@@ -220,6 +221,11 @@ class _TradespersonTileState extends ConsumerState<_TradespersonTile> {
   late TextEditingController _notesController;
   bool _tileIsOpen = false;
 
+  /// Set once the owner has typed (or imported) something that has not been
+  /// saved yet. While it is set the controllers are left alone, so collapsing
+  /// and re-opening a tile does not discard in-progress edits.
+  bool _hasUnsavedEdits = false;
+
   @override
   void initState() {
     super.initState();
@@ -249,11 +255,28 @@ class _TradespersonTileState extends ConsumerState<_TradespersonTile> {
       widget.isOwner && widget.tradesperson.name.trim().isEmpty;
 
   void _syncControllers() {
+    // Leave in-progress edits alone; they would otherwise be wiped out when the
+    // tile is collapsed and re-opened.
+    if (_hasUnsavedEdits) return;
     _nameController.text = widget.tradesperson.name;
     _emailController.text = widget.tradesperson.email;
     _phoneController.text = widget.tradesperson.telephone;
     _urlController.text = widget.tradesperson.url;
     _notesController.text = widget.tradesperson.notes;
+  }
+
+  /// Opens the OS contact picker and fills in whatever fields the chosen
+  /// contact had. Cancelling, or a picker error, leaves the form untouched;
+  /// fields the contact did not provide keep any text already typed.
+  Future<void> _importFromContacts() async {
+    final picked = await const ContactPickerService().pick(context);
+    if (!mounted || picked == null) return;
+    setState(() {
+      if (picked.name != null) _nameController.text = picked.name!;
+      if (picked.phone != null) _phoneController.text = picked.phone!;
+      if (picked.email != null) _emailController.text = picked.email!;
+      _hasUnsavedEdits = true;
+    });
   }
 
   Future<void> _save() async {
@@ -273,6 +296,7 @@ class _TradespersonTileState extends ConsumerState<_TradespersonTile> {
       url: _urlController.text.trim(),
       notes: _notesController.text.trim(),
     ));
+    _hasUnsavedEdits = false;
     ref.invalidate(tradespeopleListProvider);
     if (!mounted) return;
     if (_tileIsOpen) _tileController.collapse();
@@ -366,6 +390,8 @@ class _TradespersonTileState extends ConsumerState<_TradespersonTile> {
       },
       childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       children: [
+        if (widget.isOwner)
+          ContactImportButton(tint: tint, onPressed: _importFromContacts),
         _fieldRow(
           icon: Icons.person_outline,
           hint: 'Name',
@@ -544,7 +570,10 @@ class _TradespersonTileState extends ConsumerState<_TradespersonTile> {
                     controller: controller,
                     keyboardType: keyboardType,
                     textCapitalization: textCapitalization,
-                    onChanged: (_) => setState(() {}),
+                    onChanged: (_) {
+                      _hasUnsavedEdits = true;
+                      setState(() {});
+                    },
                     decoration: InputDecoration(
                       hintText: hint,
                       hintStyle: TextStyle(
@@ -615,6 +644,7 @@ class _TradespersonTileState extends ConsumerState<_TradespersonTile> {
                     textCapitalization: TextCapitalization.sentences,
                     maxLines: null,
                     minLines: 3,
+                    onChanged: (_) => setState(() => _hasUnsavedEdits = true),
                     decoration: InputDecoration(
                       hintText: 'Notes',
                       hintStyle: TextStyle(

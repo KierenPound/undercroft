@@ -41,6 +41,8 @@
 	<true/>
         <key>NSCameraUsageDescription</key>
         <string>Allow UnderCroft to use the camera so you can photograph documents, meters, and other important household details.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Allow UnderCroft to open your contacts when you tap Import from Contacts, so you can copy a name, phone number or email address into a form. Only the single contact you choose is read, and your contacts are never uploaded.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Unlock UnderCroft with Face ID so your estate records stay private.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

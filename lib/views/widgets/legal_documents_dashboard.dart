@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../models/attachment.dart';
 import '../../models/prep_section.dart';
 import '../../repositories/sections_repository.dart';
+import '../../services/contact_picker_service.dart';
 import '../../services/estate_service.dart';
 import '../../services/media_pipeline.dart';
 import '../../theme/app_palette.dart';
@@ -157,6 +158,18 @@ class _LegalDocumentsDashboardState
         );
       }
     }
+  }
+
+  /// Opens the OS contact picker and fills in the solicitor's phone and email.
+  /// Cancelling, or a picker error, leaves the fields untouched; fields the
+  /// contact did not provide keep any text already typed. The change is
+  /// auto-saved through the same debounced path as manual edits.
+  Future<void> _importFromContacts() async {
+    final picked = await const ContactPickerService().pick(context);
+    if (!mounted || picked == null) return;
+    if (picked.phone != null) _phoneController.text = picked.phone!;
+    if (picked.email != null) _emailController.text = picked.email!;
+    _scheduleSave();
   }
 
   List<Attachment> _filterAttachments(
@@ -523,6 +536,10 @@ class _LegalDocumentsDashboardState
                 ),
                 const SizedBox(height: 10),
                 if (widget.isOwner) ...[
+                  ContactImportButton(
+                    tint: Colors.purple,
+                    onPressed: _importFromContacts,
+                  ),
                   _editableContactField(
                     controller: _phoneController,
                     icon: Icons.phone,
