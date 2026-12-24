@@ -19,22 +19,24 @@ class PickedContact {
 }
 
 /// Wraps the operating system's native "pick one contact" UI so a form can pull
-/// in a person's name, phone and email without asking for access to the whole
-/// address book.
+/// in a person's name, phone and email from the single record the user taps.
 ///
 /// * iOS — `CNContactPickerViewController`
 /// * Android — the `ContactsContract` contact-picker intent
 ///
-/// Both run out of process and hand back only the single record the user tapped,
-/// so no permission dialog is shown and no usage-description string is needed.
+/// Both run out of process, so the whole address book is never read. The picker
+/// only returns a display name unless specific fields are requested, so every
+/// import asks for name, phone and email. iOS supplies them with no permission;
+/// Android's picker needs `READ_CONTACTS` for anything past a name, so that is
+/// requested at the moment of import rather than on launch.
 ///
 /// Deliberately free of any one screen's state, so other forms can reuse it.
 class ContactPickerService {
   const ContactPickerService();
 
-  /// Whether the current platform has a native, permissionless contact picker
-  /// of the kind this service drives. True on iOS and Android; false on web
-  /// and desktop, where [ContactImportButton] hides itself.
+  /// Whether the current platform has the native contact picker this service
+  /// drives. True on iOS and Android; false on web and desktop, where
+  /// [ContactImportButton] hides itself.
   static bool get isSupported =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.iOS ||
@@ -50,7 +52,7 @@ class ContactPickerService {
   Future<PickedContact?> pick(BuildContext context) async {
     final Contact? contact;
     try {
-      contact = await FlutterContacts.native.showPicker();
+      contact = await _showPicker();
     } catch (error, stackTrace) {
       logDebug('Contact picker failed to open: $error\n$stackTrace');
       if (context.mounted) {
@@ -88,6 +90,40 @@ class ContactPickerService {
       phone: phone,
       email: email,
     );
+  }
+
+  /// The picker returns nothing but a display name unless the caller asks for
+  /// specific fields, so every import requests all three the app cares about.
+  static const Set<ContactProperty> _wanted = {
+    ContactProperty.name,
+    ContactProperty.phone,
+    ContactProperty.email,
+  };
+
+  /// Opens the picker with name, phone and email requested.
+  ///
+  /// iOS supplies them with no permission. Android's picker needs
+  /// `READ_CONTACTS` for anything beyond a name, so the permission is requested
+  /// here — when the user taps Import, not on launch — and a refusal falls back
+  /// to the permissionless picker, which still imports the name.
+  Future<Contact?> _showPicker() async {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      return FlutterContacts.native.showPicker(properties: _wanted);
+    }
+    final granted = await _hasReadPermission();
+    return FlutterContacts.native.showPicker(
+      properties: granted ? _wanted : null,
+    );
+  }
+
+  /// True when the app already holds read access, otherwise asks for it. A
+  /// permission result of "limited" still permits reading the picked contact.
+  Future<bool> _hasReadPermission() async {
+    if (await FlutterContacts.permissions.has(PermissionType.read)) return true;
+    final status =
+        await FlutterContacts.permissions.request(PermissionType.read);
+    return status == PermissionStatus.granted ||
+        status == PermissionStatus.limited;
   }
 
   /// Nothing present means no value; a single value needs no prompting; several
