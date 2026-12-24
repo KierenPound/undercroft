@@ -1,7 +1,7 @@
 name: undercroft
 description: Multi-platform (iOS + Android) estate preparation companion app.
 publish_to: 'none'
-version: 1.0.2+61
+version: 1.0.3+63
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -32,6 +32,15 @@ dependencies:
 
   # Launching URLs (web links, phone numbers)
   url_launcher: ^6.3.1
+
+  # Native "pick one contact" UI (iOS CNContactPickerViewController, Android
+  # ContactsContract picker). Used by ContactPickerService to pull a single
+  # person's name / phone / email into a form. Deliberately permissionless:
+  # the picker runs out of process, so no Contacts permission or usage-description
+  # string is required. Chosen over flutter_native_contact_picker because it also
+  # returns email addresses and ships Swift Package Manager support, which this
+  # project needs (it has no Podfile).
+  flutter_contacts: ^2.6.4
 
   # Biometric app lock (Face ID / Touch ID on iOS, BiometricPrompt on Android)
   local_auth: ^2.3.0
