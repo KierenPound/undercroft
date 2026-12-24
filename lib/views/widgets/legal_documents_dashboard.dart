@@ -441,6 +441,7 @@ class _LegalDocumentsDashboardState
     required TextInputType keyboardType,
     required IconData actionIcon,
     required VoidCallback onAction,
+    Widget? trailing,
   }) {
     return Container(
       decoration: BoxDecoration(
@@ -473,6 +474,7 @@ class _LegalDocumentsDashboardState
               ),
             ),
           ),
+          if (trailing != null) trailing,
           IconButton(
             icon: Icon(actionIcon, size: 18, color: tint),
             onPressed: onAction,
@@ -536,10 +538,6 @@ class _LegalDocumentsDashboardState
                 ),
                 const SizedBox(height: 10),
                 if (widget.isOwner) ...[
-                  ContactImportButton(
-                    tint: Colors.purple,
-                    onPressed: _importFromContacts,
-                  ),
                   _editableContactField(
                     controller: _phoneController,
                     icon: Icons.phone,
@@ -548,6 +546,10 @@ class _LegalDocumentsDashboardState
                     keyboardType: TextInputType.phone,
                     actionIcon: Icons.call,
                     onAction: () => _launch('tel:$_effectivePhone'),
+                    trailing: ContactImportButton(
+                      tint: Colors.purple,
+                      onPressed: _importFromContacts,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   _editableContactField(

@@ -390,8 +390,6 @@ class _TradespersonTileState extends ConsumerState<_TradespersonTile> {
       },
       childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       children: [
-        if (widget.isOwner)
-          ContactImportButton(tint: tint, onPressed: _importFromContacts),
         _fieldRow(
           icon: Icons.person_outline,
           hint: 'Name',
@@ -399,6 +397,9 @@ class _TradespersonTileState extends ConsumerState<_TradespersonTile> {
           controller: _nameController,
           keyboardType: TextInputType.name,
           textCapitalization: TextCapitalization.words,
+          trailing: widget.isOwner
+              ? ContactImportButton(tint: tint, onPressed: _importFromContacts)
+              : null,
         ),
         const SizedBox(height: 10),
         _fieldRow(
@@ -547,6 +548,7 @@ class _TradespersonTileState extends ConsumerState<_TradespersonTile> {
     Color? rowTint,
     IconData? actionIcon,
     VoidCallback? onAction,
+    Widget? trailing,
     TextCapitalization textCapitalization = TextCapitalization.none,
   }) {
     final color = rowTint ?? tint;
@@ -604,6 +606,7 @@ class _TradespersonTileState extends ConsumerState<_TradespersonTile> {
                     ),
                   ),
           ),
+          if (trailing != null) trailing,
           if (actionIcon != null)
             IconButton(
               icon: Icon(

@@ -186,9 +186,11 @@ class ContactPickerService {
   }
 }
 
-/// The "Import from Contacts" button shared by the app's contact-style forms.
+/// The compact "Import" button shared by the app's contact-style forms.
 ///
-/// Renders nothing on platforms whose operating system has no native contact
+/// Sits at the right-hand end of a field row (usually the name row), so the
+/// caller wraps it in that row rather than stacking it above the fields. It
+/// renders nothing on platforms whose operating system has no native contact
 /// picker (web and desktop), so a form can include it unconditionally and it
 /// simply disappears wherever the import would not work.
 class ContactImportButton extends StatelessWidget {
@@ -206,22 +208,17 @@ class ContactImportButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!ContactPickerService.isSupported) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: OutlinedButton.icon(
-          onPressed: onPressed,
-          icon: const Icon(Icons.contacts, size: 18),
-          label: const Text('Import from Contacts'),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: tint,
-            side: BorderSide(color: tint.withValues(alpha: 0.5)),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        ),
+    return TextButton.icon(
+      onPressed: onPressed,
+      icon: const Icon(Icons.contacts, size: 16),
+      label: const Text('Import'),
+      style: TextButton.styleFrom(
+        foregroundColor: tint,
+        textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.compact,
       ),
     );
   }

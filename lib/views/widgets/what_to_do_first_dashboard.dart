@@ -1079,10 +1079,6 @@ class _WhatToDoFirstDashboardState extends ConsumerState<WhatToDoFirstDashboard>
                   ],
                 ),
                 const SizedBox(height: 12),
-                ContactImportButton(
-                  tint: Colors.teal,
-                  onPressed: _importVetFromContacts,
-                ),
                 _petEditableField(
                   controller: _vetNameController,
                   focusNode: _vetNameFocusNode,
@@ -1090,6 +1086,12 @@ class _WhatToDoFirstDashboardState extends ConsumerState<WhatToDoFirstDashboard>
                   tint: Colors.teal,
                   label: 'Vet name',
                   textCapitalization: TextCapitalization.words,
+                  trailing: widget.isOwner
+                      ? ContactImportButton(
+                          tint: Colors.teal,
+                          onPressed: _importVetFromContacts,
+                        )
+                      : null,
                 ),
                 const SizedBox(height: 10),
                 _petEditableContactField(
@@ -1141,6 +1143,7 @@ class _WhatToDoFirstDashboardState extends ConsumerState<WhatToDoFirstDashboard>
     required String label,
     TextCapitalization textCapitalization = TextCapitalization.none,
     FocusNode? focusNode,
+    Widget? trailing,
   }) {
     return Container(
       decoration: BoxDecoration(
@@ -1187,6 +1190,7 @@ class _WhatToDoFirstDashboardState extends ConsumerState<WhatToDoFirstDashboard>
                 ),
               ),
             ),
+            if (trailing != null) trailing,
           ],
         ),
       ),
@@ -1384,10 +1388,6 @@ class _WhatToDoFirstDashboardState extends ConsumerState<WhatToDoFirstDashboard>
     if (widget.isOwner) {
       return Column(
         children: [
-          ContactImportButton(
-            tint: Colors.blue,
-            onPressed: _importRegistrarFromContacts,
-          ),
           _buildEditableContactField(
             controller: _phoneController,
             icon: Icons.phone,
@@ -1397,6 +1397,10 @@ class _WhatToDoFirstDashboardState extends ConsumerState<WhatToDoFirstDashboard>
             actionIcon: Icons.call,
             onAction: () =>
                 _launch('tel:${_effectivePhone.replaceAll(' ', '')}'),
+            trailing: ContactImportButton(
+              tint: Colors.blue,
+              onPressed: _importRegistrarFromContacts,
+            ),
           ),
           const SizedBox(height: 10),
           _buildEditableContactField(
@@ -1450,6 +1454,7 @@ class _WhatToDoFirstDashboardState extends ConsumerState<WhatToDoFirstDashboard>
     required VoidCallback onAction,
     FocusNode? focusNode,
     ValueChanged<String>? onChanged,
+    Widget? trailing,
   }) {
     return Container(
       decoration: BoxDecoration(
@@ -1485,6 +1490,7 @@ class _WhatToDoFirstDashboardState extends ConsumerState<WhatToDoFirstDashboard>
               ),
             ),
           ),
+          if (trailing != null) trailing,
           IconButton(
             icon: Icon(actionIcon, size: 18, color: tint),
             onPressed: onAction,
