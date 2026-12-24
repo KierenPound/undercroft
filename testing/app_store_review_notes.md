@@ -46,9 +46,11 @@ build by default.
 
 PERMISSIONS
 Photo library, camera and microphone are requested only at the moment you attach a picture
-or record a video, and the prompt explains why. UnderCroft does not collect location; iOS
-may show a location prompt when you pick a photo, which is system behaviour and not a
-permission the app uses.
+or record a video, and the prompt explains why. Tapping "Import" on a contact field opens
+the device's own contact picker to copy a single chosen name, phone number or email into the
+form; nothing else in the address book is read and nothing is uploaded. UnderCroft does not
+collect location; iOS may show a location prompt when you pick a photo, which is system
+behaviour and not a permission the app uses.
 
 YOUTUBE CONTENT
 "Song for the page" plays a public YouTube video through the official embed. It needs a
@@ -190,9 +192,13 @@ Global answers: **all data encrypted in transit — Yes**; **users can request d
   It is the app's only financial data type.
 - **Diagnostics is deliberately "not linked"** on Apple: the Sentry report carries no account
   identity (see CRASH REPORTING above).
-- **Contact Info → Contacts is deliberately NOT declared** on Apple, and Play's *Contacts* type is
-  left off: the estate's contacts are typed in by hand and are never read from the device's address
-  book, which the app does not request.
+- **Contact Info → Contacts is deliberately NOT declared on Apple.** A contact imported from the
+  device is copied into the form and saved as ordinary estate data; the address book itself is never
+  read in bulk and never sent anywhere, so there is nothing for the App Privacy form to declare. This
+  is **not** true of the Play form: the Android build requests `READ_CONTACTS` when the picker opens
+  (without it Android returns a name only), so **Play's *Data safety* form needs amending at the next
+  Play release** — see the outstanding item in [ROADMAP.md](file:///Users/kierenpound/Developer/UnderCroft/ROADMAP.md).
+  Nothing changes for the current App Store build.
 - **Purchases / Purchase history is deliberately NOT declared**: the only purchase is the Apple
   in-app purchase, which Apple already holds.
 - **Personal info → Other info** (Play) is the National Insurance and CHI numbers recorded in

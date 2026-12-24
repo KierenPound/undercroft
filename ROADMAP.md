@@ -364,6 +364,12 @@ State to resume from, if one comes back rejected:
 - [x] Confirm no new permissions are declared (`ios/Runner/Info.plist`, `AndroidManifest.xml`) — the IHT work adds
       none. The existing photo library, camera and microphone prompts are unchanged, and the app still does not use
       location.
+- [ ] **Next Play release — amend Play's store notes for contact import.** The Android build now requests
+      `READ_CONTACTS` when a contact field's "Import" button opens the device picker (without it Android returns the
+      name only), so Play's *Data safety* form and its Contacts declaration need reviewing before the next Android
+      upload. Nothing is needed for the App Store: a picked contact becomes ordinary estate data and the address book
+      is never read in bulk, so its App Privacy form stays as it is. Wording to reuse is in
+      `testing/app_store_review_notes.md` §6.3 and §1.
 
 ---
 
