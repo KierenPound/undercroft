@@ -35,10 +35,18 @@ class DeskView extends ConsumerStatefulWidget {
   static const double railWidth = 260;
 
   /// Below this window width the phone dashboard is used instead — there is
-  /// not enough room for the rail plus a usable column. 900 leaves the
-  /// narrowest desk a 600 pt column beside the fixed rail, which is what the
-  /// iPhone Duo's inner display (951 pt wide) sees when unfolded.
-  static const double minWidth = 900;
+  /// not enough room for the rail plus a usable column. 820 leaves the
+  /// narrowest desk a 520 pt column beside the fixed rail, and is low enough
+  /// to reach the iPhone Duo's inner display when unfolded (951 pt wide, and
+  /// less once Safari's own chrome has been taken off).
+  static const double minWidth = 820;
+
+  /// A width on its own would let a phone lying sideways qualify — a Pro Max
+  /// is about 956 x 430 — so the desk also needs a screen with a real short
+  /// side. The Duo's inner display is roughly 640 pt tall in landscape once
+  /// Safari's chrome is gone, every iPad is 600 pt or more, and no phone
+  /// reaches 500 even turned sideways.
+  static const double minShortestSide = 520;
 
   /// The single centred column, laptop-sized.
   static const double singleColumnWidth = 900;
@@ -636,7 +644,9 @@ class RootHome extends StatelessWidget {
     if (!kIsWeb) return const HomeDashboardView();
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth < DeskView.minWidth) {
+        if (constraints.maxWidth < DeskView.minWidth ||
+            math.min(constraints.maxWidth, constraints.maxHeight) <
+                DeskView.minShortestSide) {
           return const HomeDashboardView();
         }
         return const DeskView();
