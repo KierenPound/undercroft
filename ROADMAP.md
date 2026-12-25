@@ -303,13 +303,15 @@ Settled details:
 
 ## Phase 5 — Ship the revised app to the Play Store and the App Store — *App Store approved 2026-12-20*
 
-**Done.** Both stores went in on 2026-12-19. Apple completed the iOS review the next day and the version is now
-eligible for distribution; allow up to 24 hours for it to appear publicly. Nothing below is outstanding.
+**Done.** Both stores went in on 2026-12-19. Apple completed the iOS review the next day, and both listings are now
+live. Nothing below is outstanding.
 
 | Store | Build | State |
 |---|---|---|
-| App Store | `1.0.2 (61)` | Approved 2026-12-20, submitted 12:58 the day before — [apps.apple.com/app/undercroft/id6830135667](https://apps.apple.com/app/undercroft/id6830135667) |
+| App Store | `1.0.2 (61)` | Live — approved 2026-12-20, submitted 12:58 the day before — [apps.apple.com/app/undercroft/id6830135667](https://apps.apple.com/app/undercroft/id6830135667) |
 | Play | `1.0.2 (60)` + Data safety | Live — [play.google.com/store/apps/details?id=com.kierenpound.undercroft](https://play.google.com/store/apps/details?id=com.kierenpound.undercroft) |
+| App Store | `1.0.3 (66)` | **Not shipped** — in TestFlight since 2026-12-25 (`./newappios.sh`), not submitted for review; adds contact import |
+| Play | `1.0.3 (66)` | **Not shipped** — built locally, not uploaded; the Data safety form must be amended first (see below) |
 
 Submission ID `926d03b4-0620-4a89-b5c0-e191cdca42e4`, one item: App Version 1.0.2 for iOS.
 
