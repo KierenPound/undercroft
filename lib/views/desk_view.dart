@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -24,7 +23,7 @@ import 'who_to_notify_list_view.dart';
 /// [twoPaneMinWidth] there is one fixed-width centred column, and from there
 /// two side-by-side panes, each scrolling on its own. The rail loads into
 /// whichever pane has focus. Narrow windows fall back to the phone dashboard
-/// (see [RootHome]); the phone, tablet and native apps are untouched.
+/// (see [RootHome]), so a phone held upright is unchanged.
 ///
 /// Ownership of the layout is here; the sections themselves render through
 /// their `embedded` form so they mount without their own Scaffold/AppBar.
@@ -36,15 +35,15 @@ class DeskView extends ConsumerStatefulWidget {
 
   /// Below this window width the phone dashboard is used instead — there is
   /// not enough room for the rail plus a usable column. 820 leaves the
-  /// narrowest desk a 520 pt column beside the fixed rail, and is low enough
-  /// to reach the iPhone Duo's inner display when unfolded (951 pt wide, and
-  /// less once Safari's own chrome has been taken off).
+  /// narrowest desk a 560 pt column beside the fixed rail, and is low enough
+  /// for the iPhone Duo's inner display unfolded and sideways, which Safari
+  /// reports as about 890 pt wide. A phone upright is 430 pt at most.
   static const double minWidth = 820;
 
   /// A width on its own would let a phone lying sideways qualify — a Pro Max
   /// is about 956 x 430 — so the desk also needs a screen with a real short
-  /// side. The Duo's inner display is roughly 640 pt tall in landscape once
-  /// Safari's chrome is gone, every iPad is 600 pt or more, and no phone
+  /// side. The Duo's inner display is left roughly 570 pt tall in landscape
+  /// once Safari's chrome is gone, every iPad is 600 pt or more, and no phone
   /// reaches 500 even turned sideways.
   static const double minShortestSide = 520;
 
@@ -169,43 +168,48 @@ class _DeskViewState extends ConsumerState<DeskView> {
 
     return Scaffold(
       backgroundColor: palette.backgroundTop,
-      body: Column(
-        children: [
-          _TopStrip(palette: palette),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final twoPane =
-                    constraints.maxWidth >= DeskView.twoPaneMinWidth;
-                // A window narrowing from two panes to one must not leave the
-                // rail loading into a pane that is no longer on screen.
-                final focused = twoPane ? _focused : 0;
+      // On an iPad or an unfolded Duo the desk runs under the status bar and
+      // the Dynamic Island, so the whole desk is inset; on the web the insets
+      // are zero and this does nothing.
+      body: SafeArea(
+        child: Column(
+          children: [
+            _TopStrip(palette: palette),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final twoPane =
+                      constraints.maxWidth >= DeskView.twoPaneMinWidth;
+                  // A window narrowing from two panes to one must not leave the
+                  // rail loading into a pane that is no longer on screen.
+                  final focused = twoPane ? _focused : 0;
 
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _Rail(
-                      sections: sections,
-                      activeTitles: activeTitles,
-                      processRegion: processRegion,
-                      palette: palette,
-                      onSelect: (title) => _loadInto(focused, title),
-                    ),
-                    Expanded(
-                      child: _contentArea(
-                        constraints.maxWidth - DeskView.railWidth,
-                        twoPane: twoPane,
-                        focused: focused,
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _Rail(
                         sections: sections,
+                        activeTitles: activeTitles,
                         processRegion: processRegion,
+                        palette: palette,
+                        onSelect: (title) => _loadInto(focused, title),
                       ),
-                    ),
-                  ],
-                );
-              },
+                      Expanded(
+                        child: _contentArea(
+                          constraints.maxWidth - DeskView.railWidth,
+                          twoPane: twoPane,
+                          focused: focused,
+                          sections: sections,
+                          processRegion: processRegion,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -633,15 +637,15 @@ class _TopAction extends StatelessWidget {
   }
 }
 
-/// The wide-web entry point. Wide browser windows get the desk; everything
-/// else — phones, tablets, native builds, and narrow windows — keeps the
-/// existing dashboard, so the phone layout is unchanged.
+/// The wide entry point, web and native. A window with room for the rail gets
+/// the desk; everything smaller — a phone held upright, a narrow browser
+/// window, the Duo's outer display — keeps the existing dashboard, so the
+/// phone layout is unchanged.
 class RootHome extends StatelessWidget {
   const RootHome({super.key});
 
   @override
   Widget build(BuildContext context) {
-    if (!kIsWeb) return const HomeDashboardView();
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < DeskView.minWidth ||
