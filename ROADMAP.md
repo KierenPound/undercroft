@@ -310,7 +310,7 @@ live. Nothing below is outstanding.
 |---|---|---|
 | App Store | `1.0.2 (61)` | Live — approved 2026-12-20, submitted 12:58 the day before — [apps.apple.com/app/undercroft/id6830135667](https://apps.apple.com/app/undercroft/id6830135667) |
 | Play | `1.0.2 (60)` + Data safety | Live — [play.google.com/store/apps/details?id=com.kierenpound.undercroft](https://play.google.com/store/apps/details?id=com.kierenpound.undercroft) |
-| App Store | `1.0.3 (66)` | **Not shipped** — in TestFlight since 2026-12-25 (`./newappios.sh`), not submitted for review; adds contact import |
+| App Store | `1.0.3 (67)` | **Not shipped** — TestFlight since 2026-12-25 (`./newappios.sh --beta`). (66) added contact import, (67) gives iPad and the unfolded Duo the desk layout. Not submitted for review |
 | Play | `1.0.3 (66)` | **Not shipped** — built locally 2026-12-25 (`./deploy.sh`), not uploaded; the Data safety form must be amended first (see below) |
 
 Submission ID `926d03b4-0620-4a89-b5c0-e191cdca42e4`, one item: App Version 1.0.2 for iOS.
