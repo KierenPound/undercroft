@@ -35,8 +35,10 @@ class DeskView extends ConsumerStatefulWidget {
   static const double railWidth = 260;
 
   /// Below this window width the phone dashboard is used instead — there is
-  /// not enough room for the rail plus a usable column.
-  static const double minWidth = 1200;
+  /// not enough room for the rail plus a usable column. 900 leaves the
+  /// narrowest desk a 600 pt column beside the fixed rail, which is what the
+  /// iPhone Duo's inner display (951 pt wide) sees when unfolded.
+  static const double minWidth = 900;
 
   /// The single centred column, laptop-sized.
   static const double singleColumnWidth = 900;
