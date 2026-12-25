@@ -309,7 +309,7 @@ eligible for distribution; allow up to 24 hours for it to appear publicly. Nothi
 | Store | Build | State |
 |---|---|---|
 | App Store | `1.0.2 (61)` | Approved 2026-12-20, submitted 12:58 the day before — [apps.apple.com/app/undercroft/id6830135667](https://apps.apple.com/app/undercroft/id6830135667) |
-| Play | `1.0.2 (60)` + Data safety | In review, past quick checks |
+| Play | `1.0.2 (60)` + Data safety | Live — [play.google.com/store/apps/details?id=com.kierenpound.undercroft](https://play.google.com/store/apps/details?id=com.kierenpound.undercroft) |
 
 Submission ID `926d03b4-0620-4a89-b5c0-e191cdca42e4`, one item: App Version 1.0.2 for iOS.
 
