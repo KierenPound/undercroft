@@ -58,7 +58,7 @@ Each of these wants a GUI, an Apple ID, or a licence acceptance.
 
 | # | What | Why it is manual |
 |---|---|---|
-| 1 | **Xcode** — App Store, then open it once | Accepting the licence and installing the iOS platform needs the GUI. Then Xcode → Settings → Accounts → sign in with your Apple ID, so the distribution certificate and the App Store provisioning profile come down. `newappios.sh` needs that profile by name. |
+| 1 | **Xcode** — App Store, then open it once | Accepting the licence and installing the iOS platform needs the GUI. Signing in to Xcode → Settings → Accounts is **not** required for `newappios.sh` — the App Store Connect API key covers signing and upload both — but the certificate, profile and `.p8` must be on the machine. §5 covers them. |
 | 2 | **Android Studio** — open it once | First run installs the Android SDK. Then `flutter doctor --android-licenses` in Terminal and answer `y` to each. |
 | 3 | **Google Chrome** — sign in | Sign in and turn on sync so bookmarks, extensions and passwords follow you. |
 | 4 | **Microsoft Office** — activate | Sign in with the 365 subscription. Word/Excel/Outlook install from the App Store or Microsoft, not Homebrew. |
@@ -92,6 +92,32 @@ rsync -avz ~/.appstoreconnect/ <account>@<name>.local:.appstoreconnect/
 
 `newappios.sh` reads `ASC_KEY_ID`/`ASC_ISSUER_ID` from `appstore_config.json`
 and the `.p8` from `~/.appstoreconnect/private_keys/`.
+
+### The iOS signing identity
+
+`newappios.sh` signs with a named provisioning profile rather than letting Xcode
+manage signing, so the profile and its certificate must be on the mini. It is
+not enough to have them in your Apple account.
+
+On this Mac, in Keychain Access → **login** keychain → *My Certificates*:
+**Apple Distribution: Kieren Pound (WB7569A54X)**. Right-click it → Export →
+save as `undercroft-distribution.p12` with a password. Then:
+
+```bash
+# copy the .p12 and the Xcode profiles over
+rsync -avz ~/Developer/undercroft-distribution.p12 \
+  <account>@<name>.local:
+rsync -avz "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/" \
+  <account>@<name>.local:"Library/Developer/Xcode/UserData/Provisioning Profiles/"
+
+# on the MINI: import the identity into the login keychain
+security import ~/undercroft-distribution.p12 -k ~/Library/Keychains/login.keychain-db
+security find-identity -v -p codesigning     # should list the Distribution identity
+```
+
+The profile `newappios.sh` expects by name is `UnderCroft App Store 2026-12-15`.
+If a newer one is issued, update `APPSTORE_PROFILE` in `newappios.sh` to match,
+or copy the current profile and keep the name the same.
 
 ## 6. Trae project knowledge does **not** follow you
 
