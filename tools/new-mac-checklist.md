@@ -1,6 +1,15 @@
 # New Mac — the parts a script cannot do
 
-For the M4 mini that will build UnderCroft releases from the motorhome.
+For the M4 mini in the motorhome. It has two jobs:
+
+- **A second build machine.** Faster than this Mac, so the CPU-heavy work runs
+  there instead — the iOS archive, the Android bundle, `flutter analyze`,
+  `flutter test`, and any test web server. §1 reaches it over SSH; §3–§5 make it
+  able to sign. The one thing that cannot move is `deploy.sh` options 1 and 2:
+  they install onto a **cabled** phone, so the phone has to be plugged into
+  whichever machine is building.
+- **An everyday PC.** Email, browsing and streaming. §4 covers the sign-ins and
+  §7 the streaming sites.
 
 `new-mac-setup.sh` installs everything a terminal can install. This checklist is
 the rest: the handful of things that need your hands on the machine, your Apple
@@ -16,7 +25,7 @@ cd ~/Developer/UnderCroft        # the repository root
 
 ---
 
-## 1. Let me reach it — Remote Login
+## 1. Let me reach it — Remote Login, then a key
 
 On the **mini**: System Settings → General → Sharing → **Remote Login** → on.
 Note the name it shows (usually `name.local`) and the account.
@@ -29,6 +38,65 @@ ssh <account>@<name>.local
 
 Once that answers, I can run the setup script over SSH myself and report what
 it found — you do not have to copy anything until you are ready.
+
+### Give me a key, not a password
+
+I cannot answer a password prompt, so the connection has to be key-based. This
+Mac already has a key at `~/.ssh/id_ed25519`; put its public half on the mini:
+
+```bash
+# from THIS Mac
+ssh-copy-id <account>@<name>.local
+```
+
+Then a short host entry in `~/.ssh/config` on this Mac, so commands can just say
+`mini`:
+
+```
+Host mini
+  HostName <name>.local
+  User <account>
+  IdentityFile ~/.ssh/id_ed25519
+```
+
+With that in place everything runs unattended:
+
+```bash
+ssh -o BatchMode=yes mini sw_vers
+```
+
+### Keep it awake
+
+A mini that is asleep answers nothing. This Mac is already set to never sleep
+and to come back after a power cut; give the mini the same:
+
+```bash
+sudo pmset -a sleep 0 womp 1 autorestart 1
+```
+
+`womp` wakes it for network traffic, `autorestart` brings it back after a power
+failure — worth having in a motorhome.
+
+### Staying logged in is what makes builds work
+
+Signing an archive needs the **login keychain**, and that is unlocked by logging
+in on the machine itself, not by connecting over SSH. So: stay logged in. The
+screen may lock; you must not log out. If the mini is sitting at the login
+window, `newappios.sh` will fail to sign.
+
+### Running a test web server there
+
+`flutter run -d chrome` would open Chrome on the *mini's* screen. To use it from
+your own machine, serve it instead:
+
+```bash
+ssh mini 'cd Developer/UnderCroft && flutter run -d web-server --web-port=8080'
+```
+
+then open `http://mini.local:8080`. Add the usual `--dart-define` values, as
+`deploy.sh` does. If the sign-in link bounces, Supabase's URL allowlist probably
+has `localhost` but not `mini.local:8080` — add it under Authentication → URL
+Configuration.
 
 ## 2. Homebrew
 
@@ -172,4 +240,14 @@ flutter doctor                     # Xcode and Android SDK should both be green
 ```
 
 If `flutter doctor` is unhappy about Xcode, it is almost always §4 row 1 — the
-licence not accepted, or no Apple ID in Xcode → Settings → Accounts.
+licence not accepted, or the iOS platform not installed.
+
+Then the build-machine test, from this Mac:
+
+```bash
+ssh -o BatchMode=yes mini security find-identity -v -p codesigning
+```
+
+If that lists **Apple Distribution: Kieren Pound (WB7569A54X)** the mini can
+sign over SSH and can take the releases. If it returns no identities, the login
+keychain is locked — log in on the mini and see §1.
