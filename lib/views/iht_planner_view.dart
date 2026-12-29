@@ -752,12 +752,21 @@ class _SectionCardState extends State<_SectionCard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                widget.title,
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurface,
+              // The title shrinks to fit rather than wrapping. A trailing set
+              // of chips can leave little room, and a word like "Outcome" has
+              // no space to break at, so it would split mid-word.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  widget.title,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.onSurface,
+                  ),
                 ),
               ),
               if (widget.subtitle != null) ...[
