@@ -37,7 +37,7 @@ other than you: they let someone ship a build to your users. Those come first.
 
 - Write down both Macs' **serial numbers**, and which Apple ID the mini uses. Find My and any insurance claim need them, and you cannot read a serial off a machine you no longer have.
 - Check the mini appears in **Find My** (System Settings → Apple ID → Find My → Find My Mac → on).
-- Put **two-factor authentication on your phone**, never on the mini. If the mini carries your authenticator, the thief holds your second factor and every step below gets harder.
+- Keep your **second factor on your phone**, not on the mini. Two-factor is a property of the account, not a setting on a machine — but the authenticator app that produces the codes does live on a device, and if that device is the mini, the thief holds your second factor and every step below gets harder. Keep backup codes in a password manager as well.
 - Do **not** copy this Mac's `~/.ssh/id_ed25519` **private** key to the mini. Give the mini its own key pair, so revoking one leaves the other working.
 
 ## On the day, in this order
