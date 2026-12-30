@@ -30,6 +30,9 @@ cd ~/Developer/UnderCroft        # the repository root
 On the **mini**: System Settings → General → Sharing → **Remote Login** → on.
 Note the name it shows (usually `name.local`) and the account.
 
+While that pane is open, turn on **Screen Sharing** too. With no keyboard or
+monitor attached to the mini, that is the only way to see its desktop.
+
 Then, from this Mac:
 
 ```bash
@@ -83,6 +86,33 @@ Signing an archive needs the **login keychain**, and that is unlocked by logging
 in on the machine itself, not by connecting over SSH. So: stay logged in. The
 screen may lock; you must not log out. If the mini is sitting at the login
 window, `newappios.sh` will fail to sign.
+
+### Encryption and auto-login — decided
+
+FileVault stays **off** and auto-login goes **on**, so a reboot comes back to a
+logged-in desktop with no keyboard or monitor attached. Decided 2026-12-30.
+
+Two settings, on the mini:
+
+- System Settings → Privacy & Security → FileVault → **off**
+- System Settings → Users & Groups → **Automatically log in as** → your account
+
+Keep a real password on the account. Auto-login stores that password and hands
+it to the session; a *blank* password is a different thing and leaves the login
+keychain locked, which would break signing.
+
+The reason this combination matters is the keychain. Auto-login unlocks the
+login keychain as part of the login, which is what lets an archive sign over
+SSH with nobody sitting at the machine — so §8's `find-identity` check is
+expected to pass, not to be a coin flip.
+
+Accepted deliberately: the disk is readable by whoever has the machine. Note
+that the mini ends up holding live signing material — the distribution
+certificate, the App Store Connect key and `supabase_config.json` — so keeping
+sensitive things on the main Mac cannot extend to those; the build role needs
+them. If the mini goes missing, revoke the key under App Store Connect → Users
+and Access → Integrations, and revoke the distribution certificate in the
+developer portal.
 
 ### Running a test web server there
 
