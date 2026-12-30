@@ -110,9 +110,9 @@ Accepted deliberately: the disk is readable by whoever has the machine. Note
 that the mini ends up holding live signing material — the distribution
 certificate, the App Store Connect key and `supabase_config.json` — so keeping
 sensitive things on the main Mac cannot extend to those; the build role needs
-them. If the mini goes missing, revoke the key under App Store Connect → Users
-and Access → Integrations, and revoke the distribution certificate in the
-developer portal.
+them. If the mini goes missing, work through
+[stolen-mac-checklist.md](stolen-mac-checklist.md) — the key revocation is step 2
+there, and there is more to it than the key.
 
 ### Running a test web server there
 
