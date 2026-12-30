@@ -85,5 +85,5 @@ photo-scanner/token.cleanup.json
 node_modules/
 .wrangler/
 
-# Scratch screenshots from Immich/photo investigations — not source
-/isle-of-wight-similar-photos-*.png
+# Machine serial numbers and purchase dates (local only — never commit)
+tools/assets.local.md
