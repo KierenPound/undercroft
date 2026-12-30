@@ -162,6 +162,7 @@ Each of these wants a GUI, an Apple ID, or a licence acceptance.
 | 4 | **Microsoft Office** — activate | Sign in with the 365 subscription. Word/Excel/Outlook install from the App Store or Microsoft, not Homebrew. |
 | 5 | **Trae** — sign in | Your account, so your settings and the agent come back. See §6 about the project memory. |
 | 6 | **Android signing** — check `android/key.properties` | If you release Android from the mini, the upload keystore must be there too. §5 covers the copy. |
+| 7 | **Git identity and GitHub** — `git config`, then `gh auth login` | `newappios.sh` refuses to upload without a committer identity, so set `user.name` and `user.email` on the mini. To push from there, sign in `gh` — or better, give the mini **its own** SSH key (`ssh-keygen -t ed25519`) and add it as a repository deploy key. Do **not** copy this Mac's private key across: with separate keys, losing or revoking one costs you one machine rather than both. |
 
 ## 5. Copy the files that are never committed
 
