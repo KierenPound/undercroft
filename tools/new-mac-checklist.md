@@ -8,8 +8,8 @@ For the M4 mini in the motorhome. It has two jobs:
   able to sign. The one thing that cannot move is `deploy.sh` options 1 and 2:
   they install onto a **cabled** phone, so the phone has to be plugged into
   whichever machine is building.
-- **An everyday PC.** Email, browsing and streaming. §4 covers the sign-ins and
-  §7 the streaming sites.
+- **An everyday PC.** Email, browsing and streaming. §4 covers the sign-ins,
+  §7 the streaming sites and §8 the Dev Launcher.
 
 `new-mac-setup.sh` installs everything a terminal can install. This checklist is
 the rest: the handful of things that need your hands on the machine, your Apple
@@ -103,7 +103,7 @@ keychain locked, which would break signing.
 
 The reason this combination matters is the keychain. Auto-login unlocks the
 login keychain as part of the login, which is what lets an archive sign over
-SSH with nobody sitting at the machine — so §8's `find-identity` check is
+SSH with nobody sitting at the machine — so §9's `find-identity` check is
 expected to pass, not to be a coin flip.
 
 Accepted deliberately: the disk is readable by whoever has the machine. Note
@@ -146,7 +146,7 @@ From the repository root, on the mini:
 ./tools/new-mac-setup.sh
 ```
 
-It installs the nine command-line tools, the six apps, the repository's packages
+It installs the ten command-line tools, the six apps, the repository's packages
 and the iOS pods, then runs `flutter doctor` and prints whatever is still
 missing. Safe to re-run.
 
@@ -261,7 +261,35 @@ shortcuts on this Mac were made.
 
 iPlayer and Channel 4 are UK-only; they may want you on a UK connection.
 
-## 8. Verify
+## 8. The Dev Launcher
+
+A local page with a rail of the development tools down the side and two panes —
+Terminal, Trae, Supabase, Cloudflare, GitHub and Xcode. It lives in the
+repository at `tools/dev-launcher/`, so a clone already has it; there is nothing
+to install except `ttyd` (the setup script installs that for you).
+
+One file differs per Mac — `tools/dev-launcher/config.json`. On this Mac Xcode
+lives at `/Volumes/KierenSSD/Xcode.app`; on the mini it will be
+`/Applications/Xcode.app`. Change that one entry, and any other app path that
+differs:
+
+```bash
+# on the MINI, after the repository is in place
+./tools/dev-launcher/start.command     # starts ttyd + the launcher, opens Chrome
+```
+
+or `python3 tools/dev-launcher/app.py` and open the URL it prints.
+
+### Keep it on the machine
+
+The launcher can start native apps, so it binds to `127.0.0.1` only — nothing
+off the Mac can reach it, and it must **never** be added to a Cloudflare tunnel.
+The tunnel forwards one named local port each (the Immich one on this Mac
+forwards Immich); the launcher's port, `8791`, and ttyd's, `7681`, are not among
+them and must not become so. Same rule on the mini if it ever runs a tunnel of
+its own.
+
+## 9. Verify
 
 On the mini:
 

@@ -1,0 +1,54 @@
+{
+  "host": "127.0.0.1",
+  "port": 8791,
+  "tools": [
+    {
+      "id": "terminal",
+      "label": "Terminal",
+      "icon": "terminal",
+      "mode": "iframe",
+      "url": "http://127.0.0.1:7681",
+      "hint": "Local web terminal (ttyd) — runs inside the pane."
+    },
+    {
+      "id": "trae",
+      "label": "Trae",
+      "icon": "code",
+      "mode": "native",
+      "app": "Trae",
+      "hint": "Launches the Trae app on this Mac."
+    },
+    {
+      "id": "supabase",
+      "label": "Supabase",
+      "icon": "bolt",
+      "mode": "popup",
+      "url": "https://supabase.com/dashboard",
+      "hint": "Supabase blocks embedding, so it opens in a window fitted to this pane."
+    },
+    {
+      "id": "cloudflare",
+      "label": "Cloudflare",
+      "icon": "cloud",
+      "mode": "popup",
+      "url": "https://dash.cloudflare.com",
+      "hint": "Cloudflare blocks embedding, so it opens in a window fitted to this pane."
+    },
+    {
+      "id": "github",
+      "label": "GitHub",
+      "icon": "branch",
+      "mode": "popup",
+      "url": "https://github.com",
+      "hint": "GitHub blocks embedding, so it opens in a window fitted to this pane."
+    },
+    {
+      "id": "xcode",
+      "label": "Xcode",
+      "icon": "hammer",
+      "mode": "native",
+      "app": "/Volumes/KierenSSD/Xcode.app",
+      "hint": "Launches Xcode on this Mac."
+    }
+  ]
+}

@@ -109,7 +109,7 @@ fi
 report '/Applications/Microsoft Word.app' 'Microsoft Office — your 365 subscription'
 
 step 'Command line tools (Homebrew)'
-for formula in cloudflared cocoapods deno gh python ruby supabase yt-dlp; do
+for formula in cloudflared cocoapods deno gh python ruby supabase ttyd yt-dlp; do
   want "formula $formula" "brew list --formula $formula" -- brew install "$formula"
 done
 # node may already be here from the official installer or nvm, where Homebrew

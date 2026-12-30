@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev Launcher</title>
+<style>
+  :root {
+    --bg:      #14161c;
+    --panel:   #1b1e26;
+    --panel-2: #21252f;
+    --line:    #2c313d;
+    --ink:     #e7e9ee;
+    --muted:   #9aa1b1;
+    --faint:   #6b7280;
+    --accent:  #c44b8a;
+    --accent-soft: rgba(196, 75, 138, 0.16);
+    --ok:      #3fb950;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+            "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    display: grid;
+    grid-template-columns: 208px 1fr;
+    grid-template-rows: 52px 1fr;
+    grid-template-areas: "brand top" "rail stage";
+    font-family: var(--font);
+    font-size: 14px;
+    color: var(--ink);
+    background: var(--bg);
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  /* --- top bar ----------------------------------------------------------- */
+  .brand {
+    grid-area: brand;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 16px;
+    border-right: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .brand .dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--accent);
+  }
+  .top {
+    grid-area: top;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .top .spacer { flex: 1; }
+  .top .note { color: var(--faint); font-size: 12px; }
+
+  button {
+    font: inherit;
+    color: var(--ink);
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 6px 11px;
+    cursor: pointer;
+  }
+  button:hover { background: #2a2f3a; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: #d15a97; }
+
+  /* --- rail -------------------------------------------------------------- */
+  .rail {
+    grid-area: rail;
+    border-right: 1px solid var(--line);
+    padding: 10px;
+    overflow-y: auto;
+  }
+  .rail h2 {
+    margin: 8px 6px 6px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+  .rail button.item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    margin-bottom: 4px;
+    padding: 9px 10px;
+    background: transparent;
+    border: 1px solid transparent;
+    text-align: left;
+    font-weight: 600;
+  }
+  .rail button.item:hover { background: var(--panel); border-color: var(--line); }
+  .rail button.item svg { width: 18px; height: 18px; flex: 0 0 auto; color: var(--muted); }
+  .rail button.item.assigned svg { color: var(--accent); }
+  .rail button.item .badge {
+    margin-left: auto;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-radius: 999px;
+    padding: 1px 7px;
+  }
+
+  /* --- stage (the two panes) --------------------------------------------- */
+  .stage {
+    grid-area: stage;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 10px;
+    min-height: 0;
+  }
+  .pane {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .pane.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .pane-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel-2);
+    cursor: pointer;
+  }
+  .pane-head svg { width: 16px; height: 16px; color: var(--accent); flex: 0 0 auto; }
+  .pane-head .name { font-weight: 650; }
+  .pane-head .slot { color: var(--faint); font-size: 11px; }
+  .pane-head .actions { margin-left: auto; display: flex; gap: 6px; }
+  .pane-head .actions button { padding: 3px 8px; font-size: 12px; }
+
+  .pane-body { position: relative; flex: 1; min-height: 0; }
+  .pane-body iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+
+  .placeholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 24px;
+    text-align: center;
+  }
+  .placeholder .big { color: var(--faint); }
+  .placeholder .big svg { width: 40px; height: 40px; }
+  .placeholder h3 { margin: 0; font-size: 16px; }
+  .placeholder p { margin: 0; max-width: 320px; color: var(--muted); }
+  .placeholder .status { min-height: 16px; font-size: 12px; color: var(--ok); }
+
+  .empty-hint { color: var(--faint); text-align: center; padding: 30px 20px; margin: auto; }
+
+  @media (max-width: 720px) {
+    body { grid-template-columns: 64px 1fr; }
+    .brand span.name, .rail button.item span.label, .rail h2 { display: none; }
+    .rail button.item { justify-content: center; }
+    .stage { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+  <div class="brand"><span class="dot"></span><span class="name">Dev Launcher</span></div>
+
+  <div class="top">
+    <button id="swap" title="Swap the two panes">Swap panes</button>
+    <div class="spacer"></div>
+    <span class="note" id="localNote">Local only · 127.0.0.1</span>
+  </div>
+
+  <div class="rail" id="rail"></div>
+
+  <div class="stage" id="stage">
+    <div class="pane" data-pane="0">
+      <div class="pane-head">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none"></svg>
+        <span class="name">Empty</span>
+        <span class="slot">pane 1</span>
+        <div class="actions"><button data-clear="0">Clear</button></div>
+      </div>
+      <div class="pane-body"></div>
+    </div>
+    <div class="pane" data-pane="1">
+      <div class="pane-head">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none"></svg>
+        <span class="name">Empty</span>
+        <span class="slot">pane 2</span>
+        <div class="actions"><button data-clear="1">Clear</button></div>
+      </div>
+      <div class="pane-body"></div>
+    </div>
+  </div>
+
+<script>
+/* ------------------------------------------------------------------ icons */
+const SVG = (paths) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+        stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+const ICONS = {
+  terminal: SVG('<rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M7 9l3 3-3 3"/><path d="M13 15h4"/>'),
+  code:     SVG('<path d="M8 6l-5 6 5 6"/><path d="M16 6l5 6-5 6"/><path d="M13 4l-2 16"/>'),
+  bolt:     SVG('<path d="M13 2L5 13h6l-1 9 8-11h-6z"/>'),
+  cloud:    SVG('<path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 10.5 3.75 3.75 0 0 0 7 18z"/>'),
+  branch:   SVG('<circle cx="6" cy="6" r="2.4"/><circle cx="6" cy="18" r="2.4"/><circle cx="18" cy="12" r="2.4"/><path d="M6 8.4v7.2"/><path d="M8.3 7.1c3 1.2 4.7 2.4 7.4 4.3"/>'),
+  hammer:   SVG('<path d="M14 4l6 6-3 3-6-6z"/><path d="M11 7L3 15l3 3 8-8"/>'),
+  blank:    SVG('<rect x="4" y="4" width="16" height="16" rx="3"/>')
+};
+const iconFor = (name) => ICONS[name] || ICONS.blank;
+
+/* ------------------------------------------------------------------ state */
+const state = { tools: [], panes: [null, null], active: 0, wins: [null, null], rendered: [undefined, undefined] };
+const toolById = (id) => state.tools.find((t) => t.id === id) || null;
+const panesEl = () => [...document.querySelectorAll('.pane')];
+const bodyOf = (i) => panesEl()[i].querySelector('.pane-body');
+const headOf = (i) => panesEl()[i].querySelector('.pane-head');
+
+function save() { localStorage.setItem('devlauncher.panes', JSON.stringify(state.panes)); }
+
+/* ------------------------------------------------------------------ rail */
+function renderRail() {
+  const rail = document.getElementById('rail');
+  rail.innerHTML = '<h2>Tools</h2>';
+  for (const tool of state.tools) {
+    const inPanes = state.panes.map((id, i) => (id === tool.id ? i + 1 : null)).filter(Boolean);
+    const btn = document.createElement('button');
+    btn.className = 'item' + (inPanes.length ? ' assigned' : '');
+    btn.innerHTML = `${iconFor(tool.icon)}<span class="label">${tool.label}</span>` +
+      (inPanes.length ? `<span class="badge">${inPanes.join('·')}</span>` : '');
+    btn.title = tool.hint || tool.label;
+    btn.addEventListener('click', () => assign(state.active, tool.id, true));
+    rail.appendChild(btn);
+  }
+}
+
+/* ------------------------------------------------------------------ panes */
+function markActive() {
+  panesEl().forEach((pane, i) => pane.classList.toggle('active', i === state.active));
+}
+
+function renderPane(i) {
+  const tool = toolById(state.panes[i]);
+  const head = headOf(i);
+  const body = bodyOf(i);
+
+  // Header
+  head.innerHTML =
+    (tool ? iconFor(tool.icon) : '') +
+    `<span class="name">${tool ? tool.label : 'Empty'}</span>` +
+    `<span class="slot">pane ${i + 1}</span>` +
+    `<div class="actions"><button data-clear="${i}">Clear</button></div>`;
+  head.querySelector('[data-clear]').addEventListener('click', (e) => {
+    e.stopPropagation();
+    assign(i, null, false);
+  });
+
+  if (state.rendered[i] === state.panes[i] && body.childElementCount) return; // already drawn
+  state.rendered[i] = state.panes[i];
+  body.innerHTML = '';
+
+  if (!tool) {
+    const hint = document.createElement('div');
+    hint.className = 'empty-hint';
+    hint.textContent = 'Click this pane to select it, then pick a tool from the left.';
+    body.appendChild(hint);
+    return;
+  }
+
+  if (tool.mode === 'iframe') {
+    const frame = document.createElement('iframe');
+    frame.src = tool.url;
+    frame.setAttribute('allow', 'clipboard-read; clipboard-write; fullscreen');
+    body.appendChild(frame);
+    return;
+  }
+
+  // Popup or native: a card that stands in for the window / app.
+  const card = document.createElement('div');
+  card.className = 'placeholder';
+  const action = tool.mode === 'native' ? 'Launch' : 'Open in this pane';
+  card.innerHTML =
+    `<div class="big">${iconFor(tool.icon)}</div>` +
+    `<h3>${tool.label}</h3>` +
+    `<p>${tool.hint || ''}</p>` +
+    `<button class="primary" data-open>${action}</button>` +
+    `<div class="status"></div>`;
+  card.querySelector('[data-open]').addEventListener('click', () => {
+    if (tool.mode === 'popup') openPopup(i);
+    else launchNative(tool, i);
+  });
+  body.appendChild(card);
+}
+
+function renderPanes() {
+  renderPane(0);
+  renderPane(1);
+  markActive();
+}
+
+/* ------------------------------------------------------------------ actions */
+function closePaneWindow(i) {
+  const win = state.wins[i];
+  if (win && !win.closed) { try { win.close(); } catch (e) {} }
+  state.wins[i] = null;
+}
+
+function assign(i, id, userGesture) {
+  const previous = state.panes[i];
+  if (previous === id) return;
+  closePaneWindow(i);
+  state.panes[i] = id;
+  state.rendered[i] = undefined;
+  if (id === null) state.rendered[i] = null;
+  save();
+  renderRail();
+  renderPane(i);
+  markActive();
+  if (!userGesture || !id) return;
+  const tool = toolById(id);
+  if (tool.mode === 'popup') openPopup(i);
+  else if (tool.mode === 'native') launchNative(tool, i);
+}
+
+function paneRect(i) { return bodyOf(i).getBoundingClientRect(); }
+
+function openPopup(i) {
+  const tool = toolById(state.panes[i]);
+  if (!tool) return;
+  const r = paneRect(i);
+  const left = Math.round(window.screenX + r.left + 1);
+  const top = Math.round(window.screenY + r.top + 1);
+  const width = Math.round(r.width - 2);
+  const height = Math.round(r.height - 2);
+  const existing = state.wins[i];
+  if (existing && !existing.closed) {
+    try { existing.moveTo(left, top); existing.resizeTo(width, height); } catch (e) {}
+    existing.focus();
+    return;
+  }
+  const win = window.open(tool.url, `devlauncher-pane-${i}`,
+    `popup=yes,left=${left},top=${top},width=${width},height=${height}`);
+  state.wins[i] = win;
+}
+
+async function launchNative(tool, i) {
+  const status = bodyOf(i).querySelector('.status');
+  if (status) status.textContent = `Opening ${tool.label}…`;
+  try {
+    const res = await fetch('/api/launch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: tool.id })
+    });
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || 'Launch failed');
+    if (status) status.textContent = `${tool.label} launched.`;
+  } catch (error) {
+    if (status) status.textContent = `Could not launch ${tool.label}: ${error.message}`;
+  }
+}
+
+/* Keep any open windows sitting exactly over their pane as the page moves. */
+let repositionTimer = null;
+function scheduleReposition() {
+  clearTimeout(repositionTimer);
+  repositionTimer = setTimeout(() => {
+    for (let i = 0; i < 2; i++) {
+      const tool = toolById(state.panes[i]);
+      if (tool && tool.mode === 'popup' && state.wins[i] && !state.wins[i].closed) openPopup(i);
+    }
+  }, 120);
+}
+
+/* ------------------------------------------------------------------ boot */
+async function boot() {
+  try {
+    const res = await fetch('/api/tools');
+    state.tools = (await res.json()).tools || [];
+  } catch (error) {
+    document.getElementById('rail').textContent = 'Could not reach the launcher service.';
+    return;
+  }
+  const saved = JSON.parse(localStorage.getItem('devlauncher.panes') || 'null');
+  state.panes = (saved && saved.length === 2) ? saved
+    : ['terminal', 'supabase'];
+
+  panesEl().forEach((pane, i) => {
+    pane.addEventListener('mousedown', () => { state.active = i; markActive(); });
+  });
+  document.getElementById('swap').addEventListener('click', () => {
+    closePaneWindow(0); closePaneWindow(1);
+    state.panes = [state.panes[1], state.panes[0]];
+    state.rendered = [undefined, undefined];
+    save(); renderRail(); renderPanes();
+    for (let i = 0; i < 2; i++) {
+      const tool = toolById(state.panes[i]);
+      if (tool && tool.mode === 'popup') openPopup(i);
+    }
+  });
+  window.addEventListener('resize', scheduleReposition);
+
+  renderRail();
+  renderPanes();
+  document.getElementById('localNote').textContent =
+    `Local only · ${location.host}`;
+}
+
+boot();
+</script>
+</body>
+</html>
