@@ -213,7 +213,7 @@ Each of these wants a GUI, an Apple ID, or a licence acceptance.
 | 1 | **Xcode** — App Store, then open it once | Accepting the licence and installing the iOS platform needs the GUI. Signing in to Xcode → Settings → Accounts is **not** required for `newappios.sh` — the App Store Connect API key covers signing and upload both — but the certificate, profile and `.p8` must be on the machine. §5 covers them. |
 | 2 | **Android Studio** — open it once | First run installs the Android SDK. Then `flutter doctor --android-licenses` in Terminal and answer `y` to each. |
 | 3 | **Google Chrome** — sign in | Sign in and turn on sync so bookmarks, extensions and passwords follow you. |
-| 4 | **Trae** — sign in | Your account, so your settings and the agent come back. See §6 about the project memory. |
+| 4 | **Trae** — sign in | Your account, so your settings and the agent come back. See §6 about the project memory and the three-device limit. |
 | 5 | **Android signing** — check `android/key.properties` | If you release Android from the mini, the upload keystore must be there too. §5 covers the copy. |
 | 6 | **Git identity and GitHub** — `git config`, then `gh auth login` | `newappios.sh` refuses to upload without a committer identity, so set `user.name` and `user.email` on the mini. To push from there, sign in `gh` — or better, give the mini **its own** SSH key (`ssh-keygen -t ed25519`) and add it as a repository deploy key. Do **not** copy this Mac's private key across: with separate keys, losing or revoking one costs you one machine rather than both. |
 
@@ -312,6 +312,26 @@ rsync -avz ~/.trae/memory/ <account>@<name>.local:.trae/memory/
 
 If the path is different, the memory lands under a different key and is not seen.
 The agent's account is separate too — sign in again in Trae on the mini.
+
+### The account allows three devices at once
+
+Trae will not sign in if the account already has three devices listed: it shows
+**Device limit reached** instead, a *Sign out* button against each device, and
+*Log in on this device* underneath. A freshly wiped Mac is a **new** device — its
+machine id changed — so free a slot before expecting Trae to come up.
+
+The list shows each device's **first** login, not its latest, so it rarely names
+the machine you are sitting at. Match the times against the file Trae writes on
+its first run:
+
+```bash
+ls -lT ~/.trae/argv.json
+```
+
+`2026-10-02 10:27:56` is this Mac's own first run, which lines up with the
+`2026/10/02 10:27:54` entry to within seconds — so that entry is the machine in
+front of you. Sign out one of the others, never that one: signing out the
+current machine logs it out there and then.
 
 ## 7. Streaming — nothing to install
 
