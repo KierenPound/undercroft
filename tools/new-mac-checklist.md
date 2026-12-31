@@ -11,7 +11,7 @@ ordinary desktop with a monitor on it. Either way it has two jobs:
   they install onto a **cabled** phone, so the phone has to be plugged into
   whichever machine is building.
 - **An everyday PC.** Email, browsing and streaming. §4 covers the sign-ins,
-  §7 the streaming sites and §8 the Dev Launcher.
+  §7 the web and streaming sites and §8 the Dev Launcher.
 
 `new-mac-setup.sh` installs everything a terminal can install. This checklist is
 the rest: the handful of things that need your hands on the machine, your Apple
@@ -333,11 +333,12 @@ ls -lT ~/.trae/argv.json
 front of you. Sign out one of the others, never that one: signing out the
 current machine logs it out there and then.
 
-## 7. Streaming — nothing to install
+## 7. Web apps and streaming — nothing to install
 
-Netflix, Channel 4, Disney+, Apple TV, Amazon Prime Video and BBC iPlayer are
-**websites**, not applications. Chrome on Apple silicon already has the Widevine
-DRM they need. There is no download, no plugin.
+Outlook on the web (OWA) and the streaming sites — Netflix, Channel 4, Disney+,
+Apple TV, Amazon Prime Video, BBC iPlayer — are **websites**, not applications.
+Chrome on Apple silicon already has the Widevine DRM the streaming ones need.
+There is no download, no plugin, no licence.
 
 Turn each into an app-like window in Chrome:
 
@@ -346,11 +347,21 @@ Turn each into an app-like window in Chrome:
    (or the install icon in the address bar).
 3. Give it a name; it appears in Launchpad and the Dock, opens in its own window.
 
-That is how the existing `Google Docs.app` / `Microsoft 365 Copilot Shim.app`
-shortcuts on this Mac were made.
+Do not be misled by the similarly-named apps already in `/Applications` on this
+Mac — none of them was made this way, and none should be copied to the mini:
+
+- `Google Docs.app` is a shortcut created by **Google Drive for Desktop**
+  (bundle id `com.google.drivefs.shortcuts.docs`, signed by Google LLC).
+- `Microsoft 365 Copilot Shim.app` and `Microsoft Defender Shim.app` are
+  Microsoft-signed background helpers (`LSUIElement`, so no Dock icon) dropped
+  in by Microsoft's own installers. They are inert without the full Microsoft
+  apps behind them, so they are no use for Office-on-the-web either.
+
+OWA (`outlook.office.com`) belongs in the table below as an ordinary web app.
 
 | Site | Address |
 |---|---|
+| Outlook (OWA) | outlook.office.com |
 | Netflix | netflix.com |
 | Channel 4 | channel4.com |
 | Disney+ | disneyplus.com |
