@@ -213,7 +213,7 @@ if [[ -f "$signing_keychain" ]]; then
   if ! security list-keychains -d user | grep -qF "$signing_keychain"; then
     echo "Adding $(basename "$signing_keychain") to the keychain search list."
     security list-keychains -d user -s \
-      ${(f)"$(security list-keychains -d user | sed -e 's/^[[:space:]]*//' -e 's/"$//')"} \
+      ${(f)"$(security list-keychains -d user | sed -e 's/^[[:space:]]*//' -e 's/^"//' -e 's/"$//')"} \
       "$signing_keychain"
   fi
 
