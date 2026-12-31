@@ -67,13 +67,6 @@ want() {
   fi
 }
 
-# report <path> <how to get it>
-#
-# For things no script can install, so we only ever say what is missing.
-report() {
-  if [ -e "$1" ]; then ok "$(basename "$1")"; else miss "$2"; fi
-}
-
 step 'Host'
 printf '  %s %s, %s\n' "$(sw_vers -productName)" "$(sw_vers -productVersion)" "$(uname -m)"
 if [ "$(uname -m)" != arm64 ]; then
@@ -106,10 +99,9 @@ if xcodebuild -version >/dev/null 2>&1; then
 else
   miss 'Xcode — App Store, then open it once'
 fi
-report '/Applications/Microsoft Word.app' 'Microsoft Office — your 365 subscription'
 
 step 'Command line tools (Homebrew)'
-for formula in cloudflared cocoapods deno gh python ruby supabase ttyd yt-dlp; do
+for formula in cloudflared deno gh python ruby supabase ttyd yt-dlp; do
   want "formula $formula" "brew list --formula $formula" -- brew install "$formula"
 done
 # node may already be here from the official installer or nvm, where Homebrew
@@ -122,7 +114,8 @@ want 'Google Chrome' '[ -d "/Applications/Google Chrome.app" ]' -- brew install 
 want 'Trae' '[ -d "/Applications/Trae.app" ]' -- brew install --cask trae
 want 'Android Studio' '[ -d "/Applications/Android Studio.app" ]' -- brew install --cask android-studio
 want 'Android platform tools (adb)' 'command -v adb' -- brew install --cask android-platform-tools
-want 'OrbStack' '[ -d "/Applications/OrbStack.app" ]' -- brew install --cask orbstack
+# No Docker runtime here on purpose. Nothing in the build path uses one — the
+# only containers in this project are Immich's, and Immich runs on the iMac.
 # BetterDisplay manages the mini's display both ways round: scaled HiDPI
 # resolutions and brightness for the monitor in the motorhome, and a stand-in
 # display when the mini is headless at home so Screen Sharing gets a usable
@@ -140,7 +133,9 @@ if [ "$CHECK_ONLY" = 0 ]; then
   printf '  ....   flutter pub get\n'
   flutter pub get || miss 'flutter pub get'
 fi
-want 'iOS pods (ios/Pods)' '[ -d ios/Pods ]' -- bash -c 'cd ios && pod install'
+# No `pod install` here, and no CocoaPods above: this project has no Podfile.
+# Its iOS dependencies come in through Swift Package Manager, which
+# `flutter pub get` resolves.
 
 step 'Files that are never committed, so they must be carried across'
 for file in supabase_config.json appstore_config.json android/key.properties ios/Flutter/Local.xcconfig; do
@@ -159,8 +154,7 @@ cat <<'EOF'
                Apple ID so the distribution certificate comes down.
   Android SDK  Open Android Studio once to install the SDK, then run
                flutter doctor --android-licenses.
-  Sign-ins     Chrome (profile sync), Office (activation), and any other
-               app that wants an account.
+  Sign-ins     Chrome (profile sync) and any other app that wants an account.
   Streaming    Nothing to install — the sites are just websites, installed
                as Chrome apps. See the checklist.
 EOF

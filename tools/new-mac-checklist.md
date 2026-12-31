@@ -151,9 +151,9 @@ From the repository root, on the mini:
 ./tools/new-mac-setup.sh
 ```
 
-It installs the ten command-line tools, the seven apps, the repository's packages
-and the iOS pods, then runs `flutter doctor` and prints whatever is still
-missing. Safe to re-run.
+It installs the nine command-line tools, the six apps and the repository's
+packages, then runs `flutter doctor` and prints whatever is still missing. Safe
+to re-run.
 
 ## 4. Things only you can do, on the mini
 
@@ -164,10 +164,9 @@ Each of these wants a GUI, an Apple ID, or a licence acceptance.
 | 1 | **Xcode** — App Store, then open it once | Accepting the licence and installing the iOS platform needs the GUI. Signing in to Xcode → Settings → Accounts is **not** required for `newappios.sh` — the App Store Connect API key covers signing and upload both — but the certificate, profile and `.p8` must be on the machine. §5 covers them. |
 | 2 | **Android Studio** — open it once | First run installs the Android SDK. Then `flutter doctor --android-licenses` in Terminal and answer `y` to each. |
 | 3 | **Google Chrome** — sign in | Sign in and turn on sync so bookmarks, extensions and passwords follow you. |
-| 4 | **Microsoft Office** — activate | Sign in with the 365 subscription. Word/Excel/Outlook install from the App Store or Microsoft, not Homebrew. |
-| 5 | **Trae** — sign in | Your account, so your settings and the agent come back. See §6 about the project memory. |
-| 6 | **Android signing** — check `android/key.properties` | If you release Android from the mini, the upload keystore must be there too. §5 covers the copy. |
-| 7 | **Git identity and GitHub** — `git config`, then `gh auth login` | `newappios.sh` refuses to upload without a committer identity, so set `user.name` and `user.email` on the mini. To push from there, sign in `gh` — or better, give the mini **its own** SSH key (`ssh-keygen -t ed25519`) and add it as a repository deploy key. Do **not** copy this Mac's private key across: with separate keys, losing or revoking one costs you one machine rather than both. |
+| 4 | **Trae** — sign in | Your account, so your settings and the agent come back. See §6 about the project memory. |
+| 5 | **Android signing** — check `android/key.properties` | If you release Android from the mini, the upload keystore must be there too. §5 covers the copy. |
+| 6 | **Git identity and GitHub** — `git config`, then `gh auth login` | `newappios.sh` refuses to upload without a committer identity, so set `user.name` and `user.email` on the mini. To push from there, sign in `gh` — or better, give the mini **its own** SSH key (`ssh-keygen -t ed25519`) and add it as a repository deploy key. Do **not** copy this Mac's private key across: with separate keys, losing or revoking one costs you one machine rather than both. |
 
 ## 5. Copy the files that are never committed
 
