@@ -263,10 +263,32 @@ iPlayer and Channel 4 are UK-only; they may want you on a UK connection.
 
 ## 8. The Dev Launcher
 
-A local page with a rail of the development tools down the side and two panes —
-Terminal, Trae, Supabase, Cloudflare, GitHub and Xcode. It lives in the
-repository at `tools/dev-launcher/`, so a clone already has it; there is nothing
-to install except `ttyd` (the setup script installs that for you).
+A narrow rail of the development tools down the left edge — Terminal, Trae,
+Supabase, Cloudflare, GitHub and Xcode. Click a tool and a correctly sized and
+placed window opens in the space beside the rail. Clicking the rail afterwards
+does not push anything out of the way, because the rail is a strip on the edge
+and the tools live in their own windows.
+
+The rail is itself a Chrome app window, 200 points wide and full height, which
+the service shapes on load. Each web tool (Terminal, Supabase, Cloudflare,
+GitHub) then opens as a Chrome app window of its own — no tabs, no address bar.
+The first tool takes the left half of the space beside the rail, the second the
+right half, and anything after that goes back to the left and stacks on top of
+the ones already there — so two tools sit side by side and the rest pile up. A
+tool that is already open is brought forward **where it is**, not moved or opened
+a second time. Xcode and Trae are launched as normal apps, in whatever window
+position they last used, because moving another app's window would need
+Accessibility permission.
+
+Placement is decided by what is already open, so there is nothing to configure
+per tool. The rail's "open" badges come from asking the machine — the service
+reads what Chrome has up and whether the native apps are running — rather than
+from what was clicked, so a badge goes out as soon as its window is closed, and
+survives nothing across a restart.
+
+It lives in the repository at `tools/dev-launcher/`, so a clone already has it;
+there is nothing to install except `ttyd` (the setup script installs that for
+you).
 
 One file differs per Mac — `tools/dev-launcher/config.json`. On this Mac Xcode
 lives at `/Volumes/KierenSSD/Xcode.app`; on the mini it will be
@@ -275,10 +297,20 @@ differs:
 
 ```bash
 # on the MINI, after the repository is in place
-./tools/dev-launcher/start.command     # starts ttyd + the launcher, opens Chrome
+./tools/dev-launcher/start.command     # starts ttyd + the launcher, opens the rail
 ```
 
-or `python3 tools/dev-launcher/app.py` and open the URL it prints.
+or `python3 tools/dev-launcher/app.py --open` (without `--open`, it prints the
+rail's URL instead of opening it).
+
+`start.command` stops a copy that is already running first, and re-uses the rail
+window if it is open, so double-clicking it twice does not leave a stale server
+holding the port or a second rail stacked on the first. If ttyd was started
+earlier it is left alone, so an open terminal is not interrupted.
+
+The first launch raises a one-off macOS prompt — *"… wants to control Google
+Chrome"*. Approve it once; the service needs it to read the screen size and to
+place the windows.
 
 ### Keep it on the machine
 
