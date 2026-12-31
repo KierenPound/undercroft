@@ -237,9 +237,22 @@ if [[ -f "$signing_keychain" ]]; then
 fi
 
 # --- 5. Archive -----------------------------------------------------------
-# -allowProvisioningUpdates lets xcodebuild create or fetch the Apple
-# Distribution certificate and the App Store profile itself, which is what the
-# Xcode "Automatically manage signing" checkbox does when you archive by hand.
+# The Runner target's Release configuration signs the archive with the Apple
+# Distribution identity rather than the "Apple Development" Flutter's template
+# leaves there. That matters on a headless machine: the development key lives in
+# login, whose unlock state belongs to the desktop session and never reaches an
+# sshd session, so codesign stops at errSecInternalComponent. The distribution
+# key is in undercroft-signing, the keychain §4c opens without a password.
+#
+# The identity, style and profile name are set in ios/Runner.xcodeproj rather
+# than here on purpose. xcodebuild's own build settings apply to every target in
+# the build, and the Swift packages (wakelock_plus, SDWebImage, …) are separate
+# targets that then stop with "Signing for ... requires a development team".
+# The project file keeps the change on Runner alone.
+#
+# -allowProvisioningUpdates lets xcodebuild refresh the App Store profile
+# against the developer website using the API key, so an expired copy
+# self-heals.
 echo "Archiving..."
 rm -rf "$ARCHIVE_PATH"
 xcodebuild archive \
@@ -271,9 +284,9 @@ fi
 # the build number we just bumped is the one that ships.
 #
 # Signing is manual and names the profile, rather than automatic: see
-# APPSTORE_PROFILE above. The archive itself is still signed automatically with
-# the development identity — the export re-signs the .app for distribution, so
-# only this step needs the App Store profile.
+# APPSTORE_PROFILE above. The archive is signed with the same distribution
+# identity, so this step re-signs the .app against that profile and packages
+# the .ipa.
 echo "Exporting the .ipa..."
 mkdir -p "$(dirname "$EXPORT_OPTIONS")"
 cat <<PLIST > "$EXPORT_OPTIONS"

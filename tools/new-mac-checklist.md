@@ -83,12 +83,23 @@ sudo pmset -a sleep 0 womp 1 autorestart 1
 `womp` wakes it for network traffic, `autorestart` brings it back after a power
 failure — worth having in a motorhome.
 
-### Staying logged in is what makes builds work
+### Signing does not need a desktop login
 
-Signing an archive needs the **login keychain**, and that is unlocked by logging
-in on the machine itself, not by connecting over SSH. So: stay logged in. The
-screen may lock; you must not log out. If the mini is sitting at the login
-window, `newappios.sh` will fail to sign.
+It looks as though an archive over SSH needs the **login** keychain unlocked by
+a desktop login. It does not, and a GUI unlock never reaches an SSH build: the
+unlocked state belongs to the desktop's security session, and `sshd` runs in a
+session of its own, so from there `security unlock-keychain` still answers *User
+interaction is not allowed* no matter how recently you logged in.
+
+That is why `newappios.sh` no longer signs with the **Apple Development**
+identity out of `login`. It signs with the **Apple Distribution** identity from
+a separate `undercroft-signing` keychain, which §4c puts on the search list and
+unlocks from a password file — unattended, with nobody logged in. §5 moves that
+keychain and the profile across.
+
+Staying logged in is still worth having: auto-login gives the GUI tools (Xcode,
+Android Studio, the Dev Launcher) a desktop to draw on. It is just not what
+makes an archive sign.
 
 ### Encryption and auto-login — decided
 
@@ -103,13 +114,13 @@ Two settings, on the mini:
 - System Settings → Users & Groups → **Automatically log in as** → your account
 
 Keep a real password on the account. Auto-login stores that password and hands
-it to the session; a *blank* password is a different thing and leaves the login
-keychain locked, which would break signing.
+it to the session; a *blank* password is a different thing, and leaves the login
+keychain locked.
 
-The reason this combination matters is the keychain. Auto-login unlocks the
-login keychain as part of the login, which is what lets an archive sign over
-SSH with nobody sitting at the machine — so §9's `find-identity` check is
-expected to pass, not to be a coin flip.
+The reason this combination matters is the desktop, not the keychain. Auto-login
+gives the mini a logged-in session for the GUI tools with nobody there to type a
+password. Signing is independent of it — see above — so a locked screen, or a
+reboot that stops at the login window, no longer breaks a build.
 
 Accepted deliberately: the disk is readable by whoever has the machine. Note
 that the mini ends up holding live signing material — the distribution
@@ -155,6 +166,38 @@ It installs the nine command-line tools, the six apps and the repository's
 packages, then runs `flutter doctor` and prints whatever is still missing. Safe
 to re-run.
 
+### Clear the quarantine flag off the casks
+
+Homebrew installs a cask from a download, so everything inside it — for Flutter,
+`impellerc` and `font-subset` under `bin/cache` among them — carries macOS's
+`com.apple.quarantine` flag. From the desktop that is harmless: the first run
+asks *"… wants to run this"* and you click **Open**. Over SSH there is no window
+to put that prompt in, so Gatekeeper refuses the process instead of asking, and
+the failure is opaque. A Flutter archive dies in the asset phase with only:
+
+```
+IconTreeShakerException: Font subsetting failed with exit code -9.
+```
+
+The system log says what happened, if you know to look:
+
+```
+syspolicyd: Prompt could not be shown: … (id: font-subset)
+kernel (AppleSystemPolicy) ASP: Security policy would not allow process: …/font-subset
+```
+
+Clear the flag once, after the setup script has installed the casks:
+
+```bash
+# on the MINI
+xattr -dr com.apple.quarantine /opt/homebrew/share/flutter
+```
+
+`-r` walks the whole SDK in one go; a few read-only `.git` pack files may refuse
+and that does not matter. Any *other* cask whose binary you run over SSH — `adb`
+is the next candidate — wants the same treatment. GUI apps do not: approve those
+once by hand and macOS records it.
+
 ## 4. Things only you can do, on the mini
 
 Each of these wants a GUI, an Apple ID, or a licence acceptance.
@@ -198,24 +241,50 @@ and the `.p8` from `~/.appstoreconnect/private_keys/`.
 
 ### The iOS signing identity
 
-`newappios.sh` signs with a named provisioning profile rather than letting Xcode
-manage signing, so the profile and its certificate must be on the mini. It is
-not enough to have them in your Apple account.
+`newappios.sh` signs with the **Apple Distribution** identity and a named
+provisioning profile rather than letting Xcode manage signing, so both have to
+be on the mini. Neither is in the repository, and it is not enough to have them
+in your Apple account.
 
-On this Mac, in Keychain Access → **login** keychain → *My Certificates*:
-**Apple Distribution: Kieren Pound (WB7569A54X)**. Right-click it → Export →
-save as `undercroft-distribution.p12` with a password. Then:
+The identity lives in a keychain of its own, `undercroft-signing`, not in
+`login`. That is deliberate — §1 explains why a copy in `login` cannot sign over
+SSH. `newappios.sh` §4c puts the keychain on the search list and unlocks it from
+a password file, so the archive signs with nobody logged in. Both files travel:
 
 ```bash
-# copy the .p12 and the Xcode profiles over
-rsync -avz ~/Developer/undercroft-distribution.p12 \
-  <account>@<name>.local:
+# from THIS Mac
+rsync -avz "$HOME/Library/Keychains/undercroft-signing.keychain-db" \
+          "$HOME/Library/Keychains/undercroft-signing.pass" \
+  <account>@<name>.local:Library/Keychains/
+```
+
+The `.pass` file is the keychain's password in plain text, readable by the
+account. That is the trade these unattended builds make — see §1 on what the
+mini ends up holding.
+
+Then the profile the archive is signed against:
+
+```bash
 rsync -avz "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/" \
   <account>@<name>.local:"Library/Developer/Xcode/UserData/Provisioning Profiles/"
+```
 
-# on the MINI: import the identity into the login keychain
-security import ~/undercroft-distribution.p12 -k ~/Library/Keychains/login.keychain-db
-security find-identity -v -p codesigning     # should list the Distribution identity
+Check it on the mini — §9 repeats this:
+
+```bash
+security find-identity -v -p codesigning \
+  ~/Library/Keychains/undercroft-signing.keychain-db
+```
+
+That should list **Apple Distribution: Kieren Pound (WB7569A54X)** and nothing
+else. If a second, same-named distribution certificate is listed, delete the
+stray: Xcode picks between duplicate certificates itself, so the copy it chooses
+may not be the one the profile holds, and the export then stops at *"doesn't
+include signing certificate"* even though the right certificate is present.
+`security find-identity` prints the SHA-1 to use:
+
+```bash
+security delete-certificate -Z <sha1> ~/Library/Keychains/login.keychain-db
 ```
 
 The profile `newappios.sh` expects by name is `UnderCroft App Store 2026-12-15`.
@@ -337,12 +406,14 @@ flutter doctor                     # Xcode and Android SDK should both be green
 If `flutter doctor` is unhappy about Xcode, it is almost always §4 row 1 — the
 licence not accepted, or the iOS platform not installed.
 
-Then the build-machine test, from this Mac:
+Then the build-machine test, from this Mac. The identity is in the
+`undercroft-signing` keychain rather than `login`, so name it:
 
 ```bash
-ssh -o BatchMode=yes mini security find-identity -v -p codesigning
+ssh -o BatchMode=yes mini security find-identity -v -p codesigning \
+  Library/Keychains/undercroft-signing.keychain-db
 ```
 
 If that lists **Apple Distribution: Kieren Pound (WB7569A54X)** the mini can
-sign over SSH and can take the releases. If it returns no identities, the login
-keychain is locked — log in on the mini and see §1.
+sign over SSH and can take the releases. If it lists nothing, the keychain or
+its password file did not arrive — see §5.
