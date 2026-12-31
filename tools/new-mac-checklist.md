@@ -194,9 +194,15 @@ xattr -dr com.apple.quarantine /opt/homebrew/share/flutter
 ```
 
 `-r` walks the whole SDK in one go; a few read-only `.git` pack files may refuse
-and that does not matter. Any *other* cask whose binary you run over SSH — `adb`
-is the next candidate — wants the same treatment. GUI apps do not: approve those
-once by hand and macOS records it.
+and that does not matter. Any *other* cask whose binary you run over SSH wants
+the same treatment. GUI apps do not: approve those once by hand and macOS
+records it.
+
+`adb` is deliberately **not** a cask. It comes from the Android SDK that Android
+Studio installs, and that copy is not quarantined; `new-mac-setup.sh` puts its
+`platform-tools` directory on `PATH` instead. Installing the
+`android-platform-tools` cask as well would leave two `adb` binaries about —
+the setup script used to, and `flutter doctor` warned about exactly that.
 
 ## 4. Things only you can do, on the mini
 

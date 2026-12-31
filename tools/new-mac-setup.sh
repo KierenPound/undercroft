@@ -113,7 +113,14 @@ want 'Flutter SDK (cask)' 'command -v flutter' -- brew install --cask flutter
 want 'Google Chrome' '[ -d "/Applications/Google Chrome.app" ]' -- brew install --cask google-chrome
 want 'Trae' '[ -d "/Applications/Trae.app" ]' -- brew install --cask trae
 want 'Android Studio' '[ -d "/Applications/Android Studio.app" ]' -- brew install --cask android-studio
-want 'Android platform tools (adb)' 'command -v adb' -- brew install --cask android-platform-tools
+# adb ships with the Android SDK that Android Studio manages. Do not also
+# install the android-platform-tools cask: flutter doctor warns when it finds
+# two adb binaries, and which one runs is then a coin toss.
+if [ -x "$HOME/Library/Android/sdk/platform-tools/adb" ]; then
+  ok 'Android platform tools (adb, from the Android SDK)'
+else
+  miss 'Android platform tools — Android Studio > Settings > SDK Manager > SDK Tools > Android SDK Platform-Tools'
+fi
 # No Docker runtime here on purpose. Nothing in the build path uses one — the
 # only containers in this project are Immich's, and Immich runs on the iMac.
 # BetterDisplay manages the mini's display both ways round: scaled HiDPI
@@ -121,6 +128,23 @@ want 'Android platform tools (adb)' 'command -v adb' -- brew install --cask andr
 # display when the mini is headless at home so Screen Sharing gets a usable
 # resolution.
 want 'BetterDisplay' '[ -d "/Applications/BetterDisplay.app" ]' -- brew install --cask betterdisplay
+
+step 'Shell PATH'
+# deploy.sh calls a bare `adb`, and the SDK's platform-tools are not on PATH by
+# default. It has to work in a script, which zsh runs non-interactively and
+# without reading any login profile — and ~/.zshenv is the only profile zsh
+# reads in every case.
+adb_path='export PATH="$HOME/Library/Android/sdk/platform-tools:$PATH"'
+zshenv="$HOME/.zshenv"
+if [ -f "$zshenv" ] && grep -Fq "$adb_path" "$zshenv"; then
+  ok 'Android platform tools on PATH'
+elif [ "$CHECK_ONLY" = 1 ]; then
+  miss 'Android platform tools on PATH (~/.zshenv)'
+else
+  printf '  ....   %s\n' 'Android platform tools on PATH'
+  printf '\n# Android SDK platform-tools (adb, fastboot, ...).\n%s\n' "$adb_path" >>"$zshenv"
+  ok 'Android platform tools on PATH'
+fi
 
 step 'Repository'
 if [ ! -f pubspec.yaml ] || [ ! -d lib ]; then
