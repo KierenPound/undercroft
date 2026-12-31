@@ -123,6 +123,11 @@ want 'Trae' '[ -d "/Applications/Trae.app" ]' -- brew install --cask trae
 want 'Android Studio' '[ -d "/Applications/Android Studio.app" ]' -- brew install --cask android-studio
 want 'Android platform tools (adb)' 'command -v adb' -- brew install --cask android-platform-tools
 want 'OrbStack' '[ -d "/Applications/OrbStack.app" ]' -- brew install --cask orbstack
+# BetterDisplay manages the mini's display both ways round: scaled HiDPI
+# resolutions and brightness for the monitor in the motorhome, and a stand-in
+# display when the mini is headless at home so Screen Sharing gets a usable
+# resolution.
+want 'BetterDisplay' '[ -d "/Applications/BetterDisplay.app" ]' -- brew install --cask betterdisplay
 
 step 'Repository'
 if [ ! -f pubspec.yaml ] || [ ! -d lib ]; then

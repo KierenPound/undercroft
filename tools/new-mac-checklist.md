@@ -1,6 +1,8 @@
 # New Mac — the parts a script cannot do
 
-For the M4 mini in the motorhome. It has two jobs:
+For the M4 mini. It spends its time two ways: at home it sits **headless**, with
+no monitor, reached over SSH to run the heavy builds; in the motorhome it is an
+ordinary desktop with a monitor on it. Either way it has two jobs:
 
 - **A second build machine.** Faster than this Mac, so the CPU-heavy work runs
   there instead — the iOS archive, the Android bundle, `flutter analyze`,
@@ -30,8 +32,9 @@ cd ~/Developer/UnderCroft        # the repository root
 On the **mini**: System Settings → General → Sharing → **Remote Login** → on.
 Note the name it shows (usually `name.local`) and the account.
 
-While that pane is open, turn on **Screen Sharing** too. With no keyboard or
-monitor attached to the mini, that is the only way to see its desktop.
+While that pane is open, turn on **Screen Sharing** too. At home, with no
+monitor on the mini, that is the only way to see its desktop; in the motorhome
+it has its own screen and you need it less.
 
 Then, from this Mac:
 
@@ -90,7 +93,9 @@ window, `newappios.sh` will fail to sign.
 ### Encryption and auto-login — decided
 
 FileVault stays **off** and auto-login goes **on**, so a reboot comes back to a
-logged-in desktop with no keyboard or monitor attached. Decided 2026-12-30.
+logged-in desktop with nobody there to type a password. At home that is the
+whole point: the mini is headless and the builds are kicked off over SSH, with
+nobody sitting at it. Decided 2026-12-30.
 
 Two settings, on the mini:
 
@@ -146,7 +151,7 @@ From the repository root, on the mini:
 ./tools/new-mac-setup.sh
 ```
 
-It installs the ten command-line tools, the six apps, the repository's packages
+It installs the ten command-line tools, the seven apps, the repository's packages
 and the iOS pods, then runs `flutter doctor` and prints whatever is still
 missing. Safe to re-run.
 
