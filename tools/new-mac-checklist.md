@@ -130,6 +130,28 @@ them. If the mini goes missing, work through
 [stolen-mac-checklist.md](stolen-mac-checklist.md) — the key revocation is step 2
 there, and there is more to it than the key.
 
+### Locking the screen — decided
+
+A mini that never locks is a mini anybody can walk up to and use, which starts to
+matter once it lives in the motorhome. It is set up like an ordinary Mac:
+
+- System Settings → Lock Screen → **Turn display off when inactive** → *30 minutes*
+- System Settings → Lock Screen → **Require password after screen saver begins or
+  display is turned off** → *5 minutes*
+
+Two things to know about those numbers. They add up — the password delay is
+counted from the moment the display goes off, so the mini locks 35 minutes after
+the last keystroke, not five. And only the *display* sleeps: `sleep 0` above still
+stands, so SSH, `newappios.sh` and a build kicked off from the iMac are untouched.
+Over VNC you are now asked for the account password before you see the desktop,
+which is the point of it.
+
+Do not try to script these. On macOS 27 they are not in `com.apple.screensaver`
+(that domain holds only `tokenRemovalAction`), and writing the classic
+`askForPassword` / `askForPasswordDelay` keys with `defaults` is ignored by the
+pane — it reads and writes somewhere else. Set them by hand, then confirm the
+display half with `pmset -g` (`displaysleep 30`). Decided 2027-01-01.
+
 ### Running a test web server there
 
 `flutter run -d chrome` would open Chrome on the *mini's* screen. To use it from
